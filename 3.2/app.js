@@ -1,0 +1,1476 @@
+/* 跃升计划 · 超级挑战 —— 交互逻辑 */
+(function () {
+  'use strict';
+  var BANK = window.QUESTION_BANK;
+  var $ = function (id) { return document.getElementById(id); };
+  var DIF = BANK.meta.difficulties;
+  var KIND = BANK.meta.kinds;
+  var KIND_COLOR = { calc: '#4a8fe7', apply: '#8a74d8', lang: '#e0a23c', eng: '#37b58a', common: '#e27292' };
+  var SOLO_TOTAL = 20;
+  var DEFAULT = {
+    diff: 2,
+    battleRounds: 5,
+    botLevel: 5,
+    calculus: false,
+    expItems: {},
+    subjects: { '数学': true, '语文': true, '英语': true, '常识': true },
+    typeFx: true, anim: true, sound: false, speed: 26
+  };
+
+  /* 商店道具（提前定义，供设置页渲染实验道具开关） */
+  var ITEMS = [
+    { id: 'cuff', name: '手铐', cost: 4, color: '#6b7c8c', ico: '铐', desc: '选一名玩家跳过下一回合（护盾可挡）。' },
+    { id: 'thief', name: '扒手', cost: 1, color: '#a07a4a', ico: '扒', desc: '选一名玩家，随机偷走 -6~6 分（负数会倒贴）。' },
+    { id: 'lens', name: '透视眼镜', cost: 2, color: '#4a8fe7', ico: '眼', desc: '本题随机移除一个错误选项。' },
+    { id: 'hourglass', name: '时间沙漏', cost: 2, color: '#d39a35', ico: '沙', desc: '本题剩余时间 +15 秒。' },
+    { id: 'shield', name: '护盾', cost: 3, color: '#37b58a', ico: '盾', desc: '抵挡下一次手铐或炸弹。' },
+    { id: 'bomb', name: '炸弹', cost: 5, color: '#d95757', ico: '炸', desc: '选一名玩家，其答对也不得分。' },
+    { id: 'double', name: '双倍卡', cost: 4, color: '#8a74d8', ico: '×2', desc: '自己下一题答对得分翻倍。' },
+    { id: 'coin', name: '幸运硬币', cost: 3, color: '#d4a72c', ico: '币', desc: '随机获得 1~6 分。' },
+    { id: 'comfort', name: '安慰糖', cost: 2, color: '#e28f6d', ico: '糖', desc: '自己下一题答错也得半分。' },
+    { id: 'slow', name: '干扰波', cost: 2, color: '#7a86a8', ico: '扰', desc: '选一名玩家，其答题时间减半。' },
+    { id: 'revive', name: '复活币', cost: 5, color: '#c25b7e', ico: '复', desc: '自己下一题答错按半分计算。' },
+    { id: 'adrenaline', name: '肾上腺素', cost: 7, color: '#d43f4f', ico: '肾', desc: '选一名玩家，从「天」题库抽一题，在其下一次回合使用。', forceTarget: true },
+    { id: 'gamble', name: '豪赌卡', cost: 1, color: '#b8862c', ico: '赌',
+      desc: '10% 扣 500 分，50% +40 分，39% +100 分，1% +1000 分。这真的是一件好事吗？', exp: true },
+    { id: 'freeze', name: '冰冻弹', cost: 5, color: '#69a9e8', ico: '冻', desc: '选一名玩家，其下一题限时 -8 秒。', exp: true },
+    { id: 'mirror', name: '镜像卡', cost: 6, color: '#9b74d8', ico: '镜', desc: '选一名玩家，其下一题难度随机变化。', exp: true },
+    { id: 'vamp', name: '吸血鬼', cost: 6, color: '#b7567a', ico: '血', desc: '选一名玩家，其下次答对时分你一半得分。', exp: true }
+  ];
+
+  function loadSettings() {
+    try {
+      var s = JSON.parse(localStorage.getItem('ysjh_settings') || 'null');
+      if (!s) return JSON.parse(JSON.stringify(DEFAULT));
+      var out = JSON.parse(JSON.stringify(DEFAULT));
+      for (var k in out) if (s[k] !== undefined) out[k] = s[k];
+      return out;
+    } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
+  }
+  var S = loadSettings();
+  S.battleRounds = Math.max(1, Math.min(50, Math.floor(Number(S.battleRounds) || 5)));
+  S.diff = Math.max(0, Math.min(DIF.length - 1, Math.floor(Number(S.diff) || 0)));
+  S.botLevel = Math.max(1, Math.min(10, Math.floor(Number(S.botLevel) || 5)));
+  if (!S.expItems || typeof S.expItems !== 'object') S.expItems = {};
+  function saveSettings() { try { localStorage.setItem('ysjh_settings', JSON.stringify(S)); } catch (e) {} }
+
+  var G = {
+    mode: 'solo', players: [], turn: 0, round: 1, count: 0,
+    score: 0, streak: 0, bestStreak: 0, correct: 0,
+    current: null, used: {}, usedText: {}, locked: true, timeLimit: 30, timeLeft: 0, timer: null,
+    hidden: {}, fx: {}, battle: false
+  };
+  var forcedNextDiff = -1;   // 开发者模式：强制下一题难度
+
+  /* ---------- 通用 ---------- */
+  function show(id) {
+    var all = document.querySelectorAll('.screen');
+    for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i].id === id);
+  }
+  function toast(msg) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('on');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('on'); }, 1900);
+  }
+  function beep(freq, dur) {
+    if (!S.sound) return;
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      beep.ctx = beep.ctx || new Ctx();
+      var o = beep.ctx.createOscillator(), g = beep.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq || 880;
+      g.gain.setValueAtTime(.035, beep.ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.0001, beep.ctx.currentTime + (dur || .04));
+      o.connect(g); g.connect(beep.ctx.destination); o.start(); o.stop(beep.ctx.currentTime + (dur || .04));
+    } catch (e) {}
+  }
+  function popBadge(text, color) {
+    if (!S.anim) return;
+    var el = document.createElement('div');
+    el.className = 'badge-pop'; el.textContent = text;
+    el.style.color = color || '#2796bb';
+    el.style.left = (window.innerWidth / 2 - 30 + Math.random() * 60 - 30) + 'px';
+    el.style.top = (window.innerHeight * .42) + 'px';
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 1000);
+  }
+  function fmtAnswer(v) { return v === undefined || v === null ? '' : String(v); }
+  function norm(s) {
+    return fmtAnswer(s).trim().toLowerCase()
+      .replace(/[\s，,、]/g, '').replace(/[。．]/g, '.').replace(/[－—–]/g, '-')
+      .replace(/＋/g, '+').replace(/／/g, '/').replace(/（/g, '(').replace(/）/g, ')')
+      .replace(/？?$/g, '').replace(/°/g, '度');
+  }
+  function isCorrect(q, val) {
+    if (q.t === 'choice') return Number(val) === q.a;
+    var a = norm(q.at), b = norm(val);
+    if (a === b) return true;
+    var na = parseFloat(a.replace(/^≈/, '')), nb = parseFloat(b.replace(/^≈/, ''));
+    if (!isNaN(na) && !isNaN(nb) && /^[-+0-9.]+\.?[0-9]*$/.test(a) && /^[-+0-9.]+\.?[0-9]*$/.test(b))
+      return Math.abs(na - nb) <= 0.011;
+    return false;
+  }
+
+  /* ---------- 打字机（对错反馈） ---------- */
+  var T = { el: null, text: '', i: 0, timer: null, done: null, active: false };
+  function clearType() {
+    if (T.timer) { clearInterval(T.timer); T.timer = null; }
+    T.active = false; T.done = null;
+  }
+  function typeText(el, text, cls, done) {
+    clearType();
+    T.el = el; T.text = String(text); T.i = 0; T.done = done || null;
+    el.className = 'feedback ' + (cls || '');
+    el.classList.remove('hidden');
+    if (!S.typeFx || S.speed <= 0) { finishType(); return; }
+    T.active = true;
+    T.timer = setInterval(function () {
+      T.i++;
+      if (T.i >= T.text.length) { finishType(); return; }
+      T.el.textContent = T.text.slice(0, T.i);
+      var c = document.createElement('span'); c.className = 'cursor'; T.el.appendChild(c);
+      if (T.i % 3 === 0) beep(980 + Math.random() * 260, .018);
+    }, S.speed);
+    T.el.textContent = '';
+  }
+  function finishType() {
+    if (T.timer) { clearInterval(T.timer); T.timer = null; }
+    if (T.el) { T.el.innerHTML = mathHtml(T.text); T.el.classList.remove('hidden'); }
+    var cb = T.done; T.active = false; T.done = null;
+    if (cb) { var f = cb; setTimeout(f, 0); }
+  }
+  function skipType() { if (T.active) { finishType(); return true; } return false; }
+  $('feedback').addEventListener('click', function () { skipType(); });
+
+  /* ---------- 开场 ---------- */
+  var introDone = false;
+  function enterApp() {
+    if (introDone) return;
+    introDone = true;
+    $('app').classList.remove('hidden');
+    $('intro').classList.add('off');
+    setTimeout(function () { $('intro').classList.add('hidden'); show('screen-menu'); }, 620);
+  }
+  $('intro').addEventListener('click', enterApp);
+  setTimeout(enterApp, 3600);
+
+  /* ---------- 设置 ---------- */
+  function renderSettings() {
+    var seg = $('difficultySeg'); seg.innerHTML = '';
+    DIF.forEach(function (name, i) {
+      var b = document.createElement('button');
+      b.textContent = name; b.className = S.diff === i ? 'on' : '';
+      b.onclick = function () { S.diff = i; saveSettings(); renderSettings(); beep(760, .05); };
+      seg.appendChild(b);
+    });
+    $('difficultyHint').textContent = '当前：' + DIF[S.diff] + ' · 基础分 ' + BANK.meta.basePoints[S.diff] +
+      ' 分起，题目实际分值随机浮动；难度决定题目背景色。';
+
+    var subj = $('subjectToggles'); subj.innerHTML = '';
+    Object.keys(S.subjects).forEach(function (name) {
+      var b = document.createElement('button');
+      b.textContent = name; b.className = S.subjects[name] ? 'on' : '';
+      b.onclick = function () {
+        var enabled = Object.keys(S.subjects).filter(function (k) { return S.subjects[k]; });
+        if (S.subjects[name] && enabled.length === 1) { toast('至少保留一个科目'); return; }
+        S.subjects[name] = !S.subjects[name]; saveSettings(); renderSettings();
+      };
+      subj.appendChild(b);
+    });
+
+    var rounds = $('inpBattleRounds');
+    rounds.value = S.battleRounds;
+    rounds.oninput = function () {
+      var v = Math.floor(Number(this.value));
+      if (!isFinite(v) || v < 1) v = 1;
+      if (v > 50) v = 50;
+      S.battleRounds = v; saveSettings();
+    };
+    rounds.onblur = function () { this.value = S.battleRounds; };
+
+    [['swType', 'typeFx'], ['swAnim', 'anim'], ['swSound', 'sound']].forEach(function (p) {
+      var el = $(p[0]); el.classList.toggle('on', !!S[p[1]]);
+      el.onclick = function () { S[p[1]] = !S[p[1]]; saveSettings(); renderSettings(); applyAnim(); };
+    });
+    $('rgSpeed').value = S.speed;
+    $('lbSpeed').textContent = S.speed + 'ms';
+    $('rgSpeed').oninput = function () {
+      S.speed = Number(this.value); $('lbSpeed').textContent = S.speed + 'ms'; saveSettings();
+    };
+
+    $('rgBot').value = S.botLevel;
+    $('lbBot').textContent = S.botLevel + ' 级';
+    $('rgBot').oninput = function () {
+      S.botLevel = Number(this.value); $('lbBot').textContent = S.botLevel + ' 级'; saveSettings();
+    };
+    var swCal = $('swCalculus'); swCal.classList.toggle('on', !!S.calculus);
+    swCal.onclick = function () { S.calculus = !S.calculus; saveSettings(); renderSettings(); };
+    var expBox = $('expItemToggles'); expBox.innerHTML = '';
+    ITEMS.filter(function (it) { return it.exp; }).forEach(function (it) {
+      var b = document.createElement('button');
+      b.textContent = it.name; b.className = S.expItems[it.id] ? 'on' : '';
+      b.onclick = function () {
+        S.expItems[it.id] = !S.expItems[it.id]; saveSettings(); renderSettings();
+      };
+      expBox.appendChild(b);
+    });
+  }
+  function applyAnim() { document.body.classList.toggle('no-anim', !S.anim); }
+  $('btnSettings').onclick = function () { renderSettings(); show('screen-settings'); };
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.onclick = function () { clearType(); stopTimer(); show(b.getAttribute('data-close')); };
+  });
+  $('btnHome').onclick = function () {
+    clearType(); stopTimer(); clearTimeout(G.botTimer); clearTaunt();
+    $('shopMask').classList.add('hidden'); $('tauntMask').classList.add('hidden');
+    $('adrenMask').classList.add('hidden'); $('paramMask').classList.add('hidden');
+    pendingAdren = null;
+    if (!$('devMask').classList.contains('hidden')) toggleDev(false, true);
+    G.battle = false; show('screen-menu');
+  };
+  applyAnim(); renderSettings();
+
+  /* ---------- 对战设置 ---------- */
+  var setup = { count: 2, limit: 30, diffs: [], types: [], botMode: false };
+  function renderBattleSetup() {
+    $('setupTitle').textContent = setup.botMode ? '人机对战 · 房间设置' : '多方对战 · 房间设置';
+    $('countLabel').textContent = setup.botMode ? '（1~6 人）' : '（2~4 人）';
+    var seg = $('playerCountSeg'); seg.innerHTML = '';
+    (setup.botMode ? [1, 2, 3, 4, 5, 6] : [2, 3, 4]).forEach(function (n) {
+      var b = document.createElement('button'); b.textContent = n + ' 人';
+      b.className = setup.count === n ? 'on' : '';
+      b.onclick = function () { setup.count = n; renderBattleSetup(); };
+      seg.appendChild(b);
+    });
+    var box = $('playerInputs'), old = [];
+    for (var j = 0; j < box.children.length; j++) {
+      var row0 = box.children[j], ss = row0.querySelectorAll('select');
+      old.push({ name: row0.querySelector('input').value,
+        diff: Number(ss[ss.length - 1].value), type: ss.length > 1 ? ss[0].value : 'human' });
+    }
+    box.classList.toggle('bot', setup.botMode);
+    box.innerHTML = '';
+    for (var i = 0; i < setup.count; i++) {
+      var o = old[i] || { name: (setup.botMode && i > 0 ? '人机' : '玩家') + (i + 1),
+        diff: S.diff, type: (setup.botMode && i > 0) ? 'bot' : 'human' };
+      var row = document.createElement('div'); row.className = 'player-row';
+      var inp = document.createElement('input');
+      inp.value = o.name; inp.maxLength = 10; inp.placeholder = '第 ' + (i + 1) + ' 位代号';
+      var ts = document.createElement('select'); ts.className = 'type-select';
+      [['human', '玩家'], ['bot', '人机']].forEach(function (t) {
+        var op = document.createElement('option'); op.value = t[0]; op.textContent = t[1]; ts.appendChild(op);
+      });
+      ts.value = o.type; setup.types[i] = o.type;
+      ts.onchange = function () { setup.types[Number(this.getAttribute('data-i'))] = this.value; };
+      ts.setAttribute('data-i', i);
+      var sel = document.createElement('select'); sel.className = 'diff-select';
+      DIF.forEach(function (name, idx) {
+        var op = document.createElement('option'); op.value = idx; op.textContent = name;
+        sel.appendChild(op);
+      });
+      sel.value = Math.min(o.diff, DIF.length - 1); setup.diffs[i] = Number(sel.value);
+      sel.onchange = function () { setup.diffs[Number(this.getAttribute('data-i'))] = Number(this.value); };
+      sel.setAttribute('data-i', i);
+      row.appendChild(inp); row.appendChild(ts); row.appendChild(sel); box.appendChild(row);
+    }
+    var ts2 = $('timerSeg'); ts2.innerHTML = '';
+    [[20, '20 秒'], [30, '30 秒'], [45, '45 秒']].forEach(function (p) {
+      var b = document.createElement('button'); b.textContent = p[1];
+      b.className = setup.limit === p[0] ? 'on' : '';
+      b.onclick = function () { setup.limit = p[0]; renderBattleSetup(); };
+      ts2.appendChild(b);
+    });
+    $('battleRoundHint').textContent = '每人答题 ' + S.battleRounds + ' 题，本局共 ' +
+      (setup.count * S.battleRounds) + ' 题。可在设置页修改。' +
+      (setup.botMode ? ' 当前人机强度：' + S.botLevel + ' 级。' : '');
+  }
+  function openBattleSetup(botMode) {
+    setup.botMode = !!botMode;
+    setup.count = botMode ? Math.max(1, Math.min(6, setup.count)) : Math.max(2, Math.min(4, setup.count));
+    setup.diffs = []; setup.types = [];
+    $('playerInputs').innerHTML = '';
+    renderBattleSetup(); show('screen-battle-setup');
+  }
+  $('btnBattle').onclick = function () { openBattleSetup(true); };
+  $('modeMulti').onclick = function () { openBattleSetup(false); };
+  $('btnBattleStart').onclick = function () {
+    var names = [], diffs = [], types = [];
+    var rows = $('playerInputs').querySelectorAll('.player-row');
+    for (var i = 0; i < rows.length; i++) {
+      var n = rows[i].querySelector('input').value.trim();
+      if (!n) { toast('请填写所有玩家代号'); return; }
+      var ss = rows[i].querySelectorAll('select');
+      names.push(n); diffs.push(Number(ss[ss.length - 1].value));
+      types.push(ss.length > 1 ? ss[0].value : 'human');
+    }
+    if (new Set(names).size !== names.length) { toast('玩家代号不能重复'); return; }
+    startBattle(names, diffs, types);
+  };
+
+  /* ---------- 题库抽取 ---------- */
+  var poolCache = {};
+  function pool(diff) {
+    var key = diff + '|' + (S.calculus ? 'c' : 'n') + '|' +
+      Object.keys(S.subjects).filter(function (k) { return S.subjects[k]; }).join(',');
+    if (!poolCache[key]) {
+      poolCache[key] = BANK.questions.filter(function (q) {
+        return q.d === diff && S.subjects[q.s] && (S.calculus || q.g !== 'calculus');
+      });
+    }
+    return poolCache[key];
+  }
+  function drawFrom(p) {
+    if (!p || !p.length) return null;
+    var q, tries = 0, tk;
+    do {
+      q = p[Math.floor(Math.random() * p.length)]; tries++;
+      tk = String(q.q).replace(/\s+/g, '');
+    } while ((G.used[q.i] || G.usedText[tk]) && tries < 60 && p.length > 1);
+    G.used[q.i] = 1; G.usedText[tk] = 1;
+    return q;
+  }
+  function pickQuestion() {
+    var cur = (G.battle && G.players[G.turn]) ? G.players[G.turn] : null;
+    var diff = cur ? cur.diff : S.diff;
+    if (cur && cur.taunted) {
+      diff = Math.max(0, diff - 2); cur.taunted = false;
+      toast(cur.name + ' 被嘲讽，本题难度降低为「' + DIF[diff] + '」');
+    }
+    if (cur && cur.mirror) {
+      diff = Math.floor(Math.random() * DIF.length); cur.mirror = false;
+      toast(cur.name + ' 被镜像卡影响，题目难度变为「' + DIF[diff] + '」');
+    }
+    if (cur && cur.adrenaline) {
+      var forced = cur.adrenaline; cur.adrenaline = null;
+      toast(cur.name + ' 触发肾上腺素：天级难题！');
+      return forced;
+    }
+    if (forcedNextDiff >= 0) {
+      diff = forcedNextDiff; forcedNextDiff = -1;
+      toast('开发者模式：本题难度强制为「' + DIF[diff] + '」');
+    }
+    var q = drawFrom(pool(diff));
+    if (q) return q;
+    if (diff !== 0) return drawFrom(pool(0));       // 极端筛选下兜底
+    return null;
+  }
+
+  /* ---------- 游戏启动 ---------- */
+  function resetCommon() {
+    G.used = {}; G.usedText = {}; G.count = 0; G.score = 0; G.streak = 0; G.bestStreak = 0;
+    G.correct = 0; G.hidden = {}; G.fx = {}; clearType(); stopTimer();
+    clearTimeout(G.botTimer); clearTaunt();
+    $('feedback').classList.add('hidden'); $('feedback').textContent = '';
+  }
+  function startSolo() {
+    resetCommon(); G.mode = 'solo'; G.battle = false; G.players = [];
+    $('hudMode').textContent = DIF[S.diff] + ' · 单人';
+    $('sideTitle').textContent = '本局数据';
+    $('soloStats').classList.remove('hidden'); $('rankList').classList.add('hidden');
+    $('playerItems').classList.add('hidden');
+    $('turnStrip').classList.add('hidden'); $('btnShop').classList.add('hidden');
+    $('btnTaunt').classList.add('hidden');
+    show('screen-game'); nextQuestion();
+  }
+  function startBattle(names, diffs, types) {
+    resetCommon(); G.mode = 'battle'; G.battle = true; G.timeLimit = setup.limit;
+    G.hasBot = !!(types && types.indexOf('bot') >= 0);
+    G.players = names.map(function (n, i) {
+      return { name: n, diff: (diffs && diffs[i] !== undefined) ? diffs[i] : S.diff,
+        bot: !!(types && types[i] === 'bot'),
+        score: 0, shield: false, handcuff: false, bomb: false, double: false, slow: false, comfort: false,
+        freeze: false, mirror: false, taunted: false, adrenaline: null, vampFrom: null, out: false };
+    });
+    G.turn = 0; G.round = 1;
+    $('hudMode').textContent = (G.hasBot ? '人机对战' : '多方对战') + ' · ' + names.length + '人';
+    $('sideTitle').textContent = '实时排名';
+    $('soloStats').classList.add('hidden'); $('rankList').classList.remove('hidden');
+    $('turnStrip').classList.remove('hidden'); $('btnTaunt').classList.remove('hidden');
+    show('screen-game'); nextQuestion();
+  }
+  $('btnSolo').onclick = function () { show('screen-mode'); };
+  $('modeSolo').onclick = startSolo;
+  $('btnAgain').onclick = function () {
+    if (G.battle) startBattle(G.players.map(function (p) { return p.name; }),
+      G.players.map(function (p) { return p.diff; }),
+      G.players.map(function (p) { return p.bot ? 'bot' : 'human'; }));
+    else startSolo();
+  };
+
+  /* ---------- 出题与计时 ---------- */
+  function nextQuestion() {
+    if (G.mode === 'solo' && G.count >= SOLO_TOTAL) { finishGame(); return; }
+    if (G.mode === 'battle' && G.round > S.battleRounds) { finishGame(); return; }
+    if (G.mode === 'battle') {
+      var p = G.players[G.turn];
+      if (p.out) {
+        var alive = G.players.filter(function (x) { return !x.out; });
+        if (!alive.length) { finishGame(); return; }
+        setTimeout(advanceTurn, 800);
+        return;
+      }
+      if (p.handcuff && !p.shield) {
+        p.handcuff = false;
+        var msg = p.name + ' 被手铐铐住，跳过本回合！';
+        typeText($('feedback'), msg, 'bad', function () { setTimeout(advanceTurn, 1300); });
+        return;
+      }
+      if (p.handcuff && p.shield) { p.handcuff = false; p.shield = false; toast(p.name + ' 的护盾挡住了手铐'); }
+    }
+    var q = pickQuestion();
+    if (!q) return;
+    G.current = q; G.locked = false; G.hidden = {};
+    renderQuestion(q); renderHud();
+    if (G.battle && G.timeLimit > 0) {
+      var cur = G.players[G.turn], sec = G.timeLimit;
+      if (cur.slow) {
+        sec = Math.ceil(sec / 2);
+        cur.slow = false;                       // 干扰波只影响这一次
+        toast(cur.name + ' 被干扰波影响，本题时间减半');
+      }
+      if (cur.freeze) {
+        sec = Math.max(5, sec - 8); cur.freeze = false;
+        toast(cur.name + ' 被冰冻弹影响，本题限时 -8 秒');
+      }
+      startTimer(sec);
+    }
+    if (G.battle && G.players[G.turn].bot) scheduleBotAnswer();
+  }
+  function scheduleBotAnswer() {
+    clearTimeout(G.botTimer);
+    var delay = 900 + Math.floor(Math.random() * 900);
+    G.botTimer = setTimeout(function () {
+      if (!G.battle || G.locked || !G.current || !$('screen-game').classList.contains('active')) return;
+      var cur = G.players[G.turn];
+      if (!cur.bot) return;
+      var prob = 0.05 + (S.botLevel - 1) * 0.1 - (cur.diff / (DIF.length - 1)) * 0.12;
+      prob = Math.max(0.03, Math.min(0.98, prob));
+      var right = devBotForce === 'right' ? true : (devBotForce === 'wrong' ? false : Math.random() < prob);
+      var val;
+      if (G.current.t === 'choice') {
+        if (right) val = G.current.a;
+        else {
+          var wrong = [];
+          for (var i = 0; i < G.current.o.length; i++) if (i !== G.current.a) wrong.push(i);
+          val = wrong[Math.floor(Math.random() * wrong.length)];
+        }
+      } else {
+        val = right ? G.current.at : ('错误答案' + Math.floor(Math.random() * 90 + 10));
+      }
+      submitAnswer(val, false);
+    }, delay);
+  }
+  function renderQuestion(q) {
+    var card = $('questionCard');
+    card.setAttribute('data-diff', q.d);
+    card.style.setProperty('--kind-color', KIND_COLOR[q.k]);
+    $('tagKind').textContent = KIND[q.k];
+    $('tagKind').style.background = KIND_COLOR[q.k];
+    $('tagDiff').textContent = DIF[q.d];
+    $('tagSubj').textContent = q.s;
+    $('tagPts').textContent = G.battle ? '随机 1~10 分' : ('+' + q.p + ' 分');
+    $('qText').innerHTML = mathHtml(q.q);
+    $('qIndex').textContent = G.battle
+      ? ('第 ' + G.round + ' / ' + S.battleRounds + ' 轮 · 第 ' + (G.turn + 1) + ' / ' + G.players.length + ' 位')
+      : ('第 ' + (G.count + 1) + ' / ' + SOLO_TOTAL + ' 题');
+
+    var opts = $('options'), blank = $('blankWrap');
+    opts.innerHTML = ''; blank.classList.toggle('hidden', q.t !== 'blank');
+    if (q.t === 'choice') {
+      var letters = ['A', 'B', 'C', 'D'];
+      q.o.forEach(function (text, i) {
+        var b = document.createElement('div');
+        b.className = 'option'; b.setAttribute('data-i', i);
+        b.innerHTML = '<span class="key">' + letters[i] + '</span><span>' + mathHtml(text) + '</span>';
+        b.onclick = function () { if (G.locked) return; selectOption(i); };
+        opts.appendChild(b);
+      });
+      if (G.fx.seeThrough) {
+        var wrongs = q.o.map(function (_, i) { return i; }).filter(function (i) { return i !== q.a; });
+        var hide = wrongs[Math.floor(Math.random() * wrongs.length)];
+        G.hidden[hide] = 1;
+        opts.children[hide].classList.add('hidden');
+        G.fx.seeThrough = false;
+        toast('透视眼镜：已移除一个错误选项');
+      }
+    } else {
+      var inp = $('blankInput');
+      inp.value = ''; inp.placeholder = q.k === 'eng' ? '输入英文答案，回车提交' : '输入答案，回车提交';
+      setTimeout(function () { if (!G.battle) inp.focus(); }, 60);
+    }
+    $('feedback').className = 'feedback hidden'; $('feedback').textContent = '';
+    if (G.battle) $('turnName').textContent = G.players[G.turn].name;
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  /* 数学排版：分数堆叠、幂次上标，尽量贴近原 docx 中的公式外观 */
+  function mathHtml(s) {
+    var t = escapeHtml(s);
+    t = t.replace(/(\d+)\s*\/\s*(\d+)/g, '<span class="frac"><i>$1</i><i>$2</i></span>');
+    t = t.replace(/\^(\d+)/g, '<sup>$1</sup>');
+    t = t.replace(/([0-9a-zA-Z\)])²/g, '$1<sup>2</sup>');
+    t = t.replace(/([0-9a-zA-Z\)])³/g, '$1<sup>3</sup>');
+    t = t.replace(/\s*=\s*/g, ' = ');
+    return t;
+  }
+  function selectOption(i) {
+    var all = $('options').children;
+    for (var j = 0; j < all.length; j++) all[j].classList.toggle('selected', j === i);
+    submitAnswer(i);
+  }
+  function startTimer(sec, keep) {
+    stopTimer();
+    if (!keep) G.timeLeft = sec;
+    updateTimer();
+    G.timer = setInterval(function () {
+      if (devInfinite) { G.timeLeft = Math.max(G.timeLeft, 99); updateTimer(); return; }
+      G.timeLeft--; updateTimer();
+      if (G.timeLeft <= 0) { stopTimer(); if (!G.locked) submitAnswer(null, true); }
+    }, 1000);
+  }
+  function updateTimer() {
+    var el = $('timerText'); el.textContent = Math.max(0, G.timeLeft) + 's';
+    el.classList.toggle('urgent', G.timeLeft <= 8);
+  }
+  function stopTimer() { if (G.timer) { clearInterval(G.timer); G.timer = null; } }
+
+  /* ---------- 判题 ---------- */
+  function submitAnswer(val, timeout) {
+    if (G.locked || !G.current) return;
+    var q = G.current;
+    if (q.t === 'choice' && val === null && !timeout) { toast('先选择一个答案'); return; }
+    if (q.t === 'blank' && !timeout && !String(val).trim()) { toast('先输入答案'); return; }
+    G.locked = true; stopTimer(); clearTimeout(G.botTimer); G.count++;
+    $('shopMask').classList.add('hidden');
+    var ok = timeout ? false : isCorrect(q, val);
+    var p = G.players[G.turn], gained = 0;
+
+    if (G.battle) {
+      // 对战加分统一随机（1~10 分），与题目难度无关
+      if (ok) {
+        gained = 1 + Math.floor(Math.random() * 10);
+        if (p.double) { gained *= 2; p.double = false; toast(p.name + ' 的双倍卡生效'); }
+        if (p.bomb) { gained = 0; p.bomb = false; toast(p.name + ' 被炸弹影响，答对不得分'); }
+        p.score += gained;
+        if (p.vampFrom !== null && p.vampFrom !== undefined && gained > 0) {
+          var cut = Math.floor(gained / 2);
+          G.players[p.vampFrom].score += cut;
+          p.vampFrom = null;
+          toast(p.name + ' 的得分被吸血鬼抽走 ' + cut + ' 分');
+        }
+      } else if (p.comfort) {
+        gained = 1 + Math.floor(Math.random() * 5); p.score += gained; p.comfort = false;
+      }
+    } else {
+      if (ok) { G.score += q.p; G.correct++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak); }
+      else G.streak = 0;
+    }
+
+    // 选项状态
+    var all = $('options').children;
+    for (var i = 0; i < all.length; i++) {
+      if (i === q.a) all[i].classList.add('correct');
+      else if (val !== null && i === Number(val)) all[i].classList.add('wrong');
+    }
+
+    var head = ok ? '回答正确！' : (timeout ? '时间到！' : '答错了。');
+    var ans = '正确答案：' + q.at;
+    var msg, cls;
+    if (G.battle) {
+      msg = p.name + ' + ' + gained + ' 分\n' + (ok ? '答对了，漂亮！' : ans);
+      cls = ok ? 'good' : 'bad';
+    } else {
+      msg = head + (ok ? ' +' + gained + ' 分' : '\n' + ans);
+      cls = ok ? 'good' : 'bad';
+    }
+    if (gained > 0) popBadge('+' + gained, ok ? '#2796bb' : '#37b58a');
+    beep(ok ? 1180 : 260, ok ? .12 : .16);
+    renderHud();
+    // v3.1 人机作答填空题：展示人机填写的具体内容、对错与正确答案
+    if (p.bot && q.t === 'blank') {
+      var botAnswer = val === null || val === undefined ? '' : String(val);
+      $('blankInput').value = botAnswer;
+      var botHead = ok ? '回答正确！' : (timeout ? '时间到！' : '答错了。');
+      var botMsg = '🤖 ' + p.name + ' 作答：' + botAnswer + '\n' + botHead +
+        (ok ? ' +' + gained + ' 分' : '\n' + ans);
+      typeText($('feedback'), botMsg, cls, afterFeedback);
+    } else {
+      typeText($('feedback'), msg, cls, afterFeedback);
+    }
+  }
+  function skipQuestion() {
+    if (G.locked || !G.current) return;
+    $('blankInput').value = '';
+    submitAnswer(null, true);
+  }
+  $('btnSubmit').onclick = function () { submitAnswer($('blankInput').value, false); };
+  $('btnSkip').onclick = skipQuestion;
+
+  /* ---------- HUD / 排名 / 结算 ---------- */
+  var ITEM_FLAGS = [
+    ['shield', '护盾', 'good'], ['handcuff', '手铐', 'hot'], ['bomb', '炸弹', 'hot'],
+    ['double', '双倍卡', 'good'], ['slow', '干扰波', 'hot'], ['comfort', '安慰糖', 'good'],
+    ['revive', '复活币', 'good'], ['freeze', '冰冻弹', 'hot'],
+    ['mirror', '镜像卡', 'hot'], ['taunted', '被嘲讽', 'hot']
+  ];
+  function itemBadges(p) {
+    var out = [];
+    ITEM_FLAGS.forEach(function (f) {
+      if (p[f[0]]) out.push('<span class="item-chip ' + f[2] + '">' + f[1] + '</span>');
+    });
+    return out.join('');
+  }
+  function renderHud() {
+    $('hudScore').textContent = G.battle ? G.players[G.turn].score : G.score;
+    $('hudStreak').textContent = G.battle ? (G.round + '/' + S.battleRounds) : G.streak;
+    if (G.battle) {
+      var cur = G.players[G.turn];
+      $('hudMode').textContent = (G.hasBot ? '人机对战' : '多方对战') + ' · ' + G.players.length +
+        '人 · 当前 ' + DIF[cur.diff];
+      var sorted = G.players.slice().sort(function (a, b) {
+        if (a.out !== b.out) return a.out ? 1 : -1;
+        return b.score - a.score;
+      });
+      $('rankList').innerHTML = sorted.map(function (p, i) {
+        return '<div class="rank-row ' + (cur === p ? 'me' : '') + (p.out ? ' out' : '') + '">' +
+          '<span class="rank-no">' + (p.out ? '✕' : (i + 1)) + '</span>' +
+          '<span class="rank-body"><span class="rank-name">' +
+          (p.bot ? '🤖 ' : '') + escapeHtml(p.name) + (p.out ? ' · 已禁锢出局' : '') + '</span>' +
+          '<span class="rank-items">' + itemBadges(p) + '</span></span>' +
+          '<span class="rank-diff">' + DIF[p.diff] + '</span><span class="rank-score">' + p.score + '</span></div>';
+      }).join('');
+      $('playerItems').classList.remove('hidden');
+      $('playerItems').innerHTML = '<b>' + escapeHtml(cur.name) + ' 的道具</b>' +
+        '<div class="rank-items">' + (itemBadges(cur) || '<span class="empty">暂无道具</span>') + '</div>' +
+        (cur.adrenaline ? '<div class="rank-items"><span class="item-chip hot">肾上腺素 · 天</span></div>' : '');
+      $('btnShop').classList.toggle('hidden', !!cur.bot);
+    } else {
+      var rate = G.count ? Math.round(G.correct / G.count * 100) : 0;
+      $('soloStats').innerHTML =
+        row('已答题数', G.count + ' / ' + SOLO_TOTAL) + row('答对', G.correct) +
+        row('正确率', rate + '%') + row('当前连对', G.streak) + row('最高连对', G.bestStreak) +
+        row('累计得分', G.score);
+    }
+    if (!$('devMask').classList.contains('hidden')) renderDev();
+  }
+  function row(k, v) { return '<div class="stat-row"><span>' + k + '</span><b>' + v + '</b></div>'; }
+  function advanceTurn() {
+    var guard = 0;
+    do {
+      G.turn++;
+      if (G.turn >= G.players.length) { G.turn = 0; G.round++; }
+      if (G.round > S.battleRounds) { finishGame(); return; }
+      guard++;
+    } while (G.players[G.turn].out && guard <= G.players.length * (S.battleRounds + 1));
+    // 全部出局则提前结算
+    var alive = G.players.filter(function (p) { return !p.out; });
+    if (!alive.length) { finishGame(); return; }
+    renderHud(); nextQuestion();
+  }
+  function afterFeedback() {
+    clearTimeout(G.nextTimer);
+    G.nextTimer = setTimeout(function () {
+      if (G.battle) advanceTurn(); else nextQuestion();
+    }, 1500);
+  }
+  function finishGame() {
+    clearType(); stopTimer(); clearTimeout(G.botTimer); clearTaunt();
+    $('shopMask').classList.add('hidden'); $('tauntMask').classList.add('hidden');
+    show('screen-result');
+    if (G.battle) {
+      var sorted = G.players.slice().sort(function (a, b) {
+        if (a.out !== b.out) return a.out ? 1 : -1;
+        return b.score - a.score;
+      });
+      var alive = G.players.filter(function (p) { return !p.out; });
+      var champ = alive.length ? alive[0] : sorted[0];
+      $('resultTitle').textContent = '对战结束';
+      $('resultScore').textContent = champ.score;
+      $('resultSub').textContent = alive.length ? ('冠军：' + champ.name) : '全员禁锢，无人幸免…';
+      $('resultRank').innerHTML = sorted.map(function (p, i) {
+        return '<div class="rank-row' + (p.out ? ' out' : '') + '"><span class="rank-no">' +
+          (p.out ? '✕' : (i + 1)) + '</span>' +
+          '<span class="rank-name">' + escapeHtml(p.name) + (p.out ? ' · 已禁锢' : '') + '</span>' +
+          '<span class="rank-score">' + p.score + ' 分</span></div>';
+      }).join('');
+    } else {
+      $('resultTitle').textContent = '挑战结束';
+      $('resultScore').textContent = G.score;
+      $('resultSub').textContent = '答对 ' + G.correct + ' / ' + G.count + ' 题 · 最高连对 ' + G.bestStreak;
+      $('resultRank').innerHTML = '';
+    }
+  }
+
+  /* ---------- 商店 ---------- */
+  function openShop() {
+    if (!G.battle || G.locked || !G.players.length) { toast('只能在自己的对战回合中打开商店'); return; }
+    if (G.players[G.turn].out) { toast('你已被禁锢出局，无法使用商店'); return; }
+    if (!$('devMask').classList.contains('hidden')) toggleDev(false, true);
+    var mask = $('shopMask');
+    if (!mask.classList.contains('hidden')) { closeShop(); return; }
+    mask.classList.remove('hidden');
+    $('shopTargets').classList.add('hidden');
+    if (G.timer) { clearInterval(G.timer); G.timer = null; }   // 暂停倒计时
+    renderShop();
+  }
+  function closeShop() {
+    $('shopMask').classList.add('hidden');
+    $('shopTargets').classList.add('hidden');
+    if (G.battle && G.timeLimit > 0 && !G.locked && G.timeLeft > 0) startTimer(G.timeLeft, true);
+  }
+  $('btnShop').onclick = openShop;
+  $('btnCloseShop').onclick = closeShop;
+  $('shopMask').addEventListener('click', function (e) { if (e.target === this) closeShop(); });
+  function renderShop() {
+    var p = G.players[G.turn];
+    $('shopMoney').textContent = p.score;
+    $('shopGrid').innerHTML = ITEMS.filter(function (it) { return !it.exp || S.expItems[it.id]; })
+      .map(function (it) {
+      return '<div class="shop-item"><span class="shop-ico" style="background:' + it.color + '">' + it.ico + '</span>' +
+        '<b>' + it.name + ' · ' + it.cost + ' 分</b><p>' + it.desc + '</p>' +
+        '<button class="btn small" data-buy="' + it.id + '" ' + (p.score < it.cost ? 'disabled' : '') + '>购买</button></div>';
+    }).join('');
+    $('shopGrid').querySelectorAll('[data-buy]').forEach(function (b) {
+      b.onclick = function () { buy(b.getAttribute('data-buy')); };
+    });
+  }
+  var TARGET_ITEMS = { cuff: 1, thief: 1, bomb: 1, slow: 1, adrenaline: 1, freeze: 1, mirror: 1, vamp: 1 };
+  function buy(id) {
+    var it = ITEMS.filter(function (x) { return x.id === id; })[0];
+    var p = G.players[G.turn];
+    if (!it || p.score < it.cost) { toast('分数不够'); return; }
+    if (TARGET_ITEMS[id] && (it.forceTarget || G.players.length >= 3)) { showTargets(it); return; }
+    applyItem(it, null);
+  }
+  function showTargets(it) {
+    var box = $('shopTargets');
+    box.classList.remove('hidden');
+    box.innerHTML = '<p>选择「' + it.name + '」的目标</p><div class="shop-target-list"></div>';
+    var list = box.querySelector('.shop-target-list');
+    G.players.forEach(function (t, i) {
+      if (i === G.turn) return;
+      var b = document.createElement('button');
+      b.innerHTML = escapeHtml(t.name) + '<small>' + t.score + ' 分</small>';
+      b.onclick = function () { applyItem(it, t); };
+      list.appendChild(b);
+    });
+  }
+  function applyItem(it, target) {
+    var p = G.players[G.turn];
+    if (p.score < it.cost) { toast('分数不够'); return; }
+    p.score -= it.cost;
+    var next = target || G.players[(G.turn + 1) % G.players.length];
+    var msg = '购买成功：' + it.name;
+    switch (it.id) {
+      case 'cuff': if (next.shield) { next.shield = false; msg = next.name + ' 的护盾挡住了手铐'; } else next.handcuff = true; break;
+      case 'thief':
+        var victim = target || G.players.slice().sort(function (a, b) { return b.score - a.score; })[0];
+        if (victim !== p) {
+          var stolen = Math.floor(Math.random() * 13) - 6;   // -6 ~ 6
+          if (stolen > victim.score) stolen = victim.score;   // 不能偷超过对方现有分数
+          victim.score -= stolen; p.score += stolen;
+          msg = stolen > 0 ? ('从 ' + victim.name + ' 偷走 ' + stolen + ' 分') :
+                (stolen < 0 ? ('手滑！倒贴给 ' + victim.name + ' ' + (-stolen) + ' 分') : '什么都没偷到');
+        } else msg = '没有可偷的目标';
+        break;
+      case 'lens': G.fx.seeThrough = true; if (G.current && G.current.t === 'choice') applyLens(); break;
+      case 'hourglass': if (G.battle && G.timeLimit > 0) { G.timeLeft += 15; updateTimer(); } break;
+      case 'shield': p.shield = true; break;
+      case 'bomb': if (next.shield) { next.shield = false; msg = next.name + ' 的护盾挡住了炸弹'; } else next.bomb = true; break;
+      case 'double': p.double = true; break;
+      case 'coin': var r = 1 + Math.floor(Math.random() * 6); p.score += r; msg = '幸运硬币：+' + r + ' 分'; break;
+      case 'comfort': p.comfort = true; break;
+      case 'slow': next.slow = true; msg = '干扰波已作用于 ' + next.name; break;
+      case 'revive': p.revive = true; p.comfort = true; break;
+      case 'adrenaline':
+        pendingAdren = { target: next, cost: it.cost };
+        openAdrenPick(next, it.cost);
+        return;   // 金额已在上方扣除，选题/取消流程内负责收尾
+      case 'gamble':
+        (function () {
+          var r = Math.random(), d, gain, label;
+          if (r < 0.10) { d = -500; gain = -500; label = '💥 豪赌惨败 -500 分！'; }
+          else if (r < 0.60) { d = 40; gain = 40; label = '豪赌小赢 +40 分'; }
+          else if (r < 0.99) { d = 100; gain = 100; label = '豪赌大赢 +100 分！'; }
+          else { d = 1000; gain = 1000; label = '🎉 豪赌头奖 +1000 分！！！'; }
+          p.score += gain;
+          if (d < 0) { beep(160, .3); popBadge('-' + 500, '#c34b4b'); }
+          else { beep(d === 1000 ? 1500 : 1100, .18); popBadge('+' + gain, d === 1000 ? '#d4a72c' : '#37b58a'); }
+          msg = p.name + '：' + label;
+        })();
+        break;
+      case 'freeze': next.freeze = true; msg = '冰冻弹已作用于 ' + next.name; break;
+      case 'mirror': next.mirror = true; msg = '镜像卡已作用于 ' + next.name; break;
+      case 'vamp': next.vampFrom = G.turn; msg = '吸血鬼已盯上 ' + next.name; break;
+    }
+    $('shopTargets').classList.add('hidden');
+    // 负分 → 本局出局（永久禁锢于本局，无法再出战）
+    var justOut = false;
+    if (p.score < 0 && !p.out) {
+      p.out = true; justOut = true;
+      toast(p.name + ' 积分变为负数，已被禁锢出局！');
+    }
+    renderHud(); renderShop(); toast(msg); beep(1020, .06);
+    if (justOut) {
+      $('shopMask').classList.add('hidden');
+      stopTimer(); clearTimeout(G.botTimer);
+      setTimeout(function () {
+        if (G.players.every(function (x) { return x.out; })) finishGame();
+        else advanceTurn();
+      }, 1400);
+    }
+  }
+  function applyLens() {
+    var q = G.current;
+    if (!q || q.t !== 'choice' || G.locked) return;
+    var wrongs = q.o.map(function (_, i) { return i; }).filter(function (i) { return i !== q.a && !G.hidden[i]; });
+    if (!wrongs.length) return;
+    var hide = wrongs[Math.floor(Math.random() * wrongs.length)];
+    G.hidden[hide] = 1;
+    $('options').children[hide].classList.add('hidden');
+    G.fx.seeThrough = false;
+  }
+
+  /* ---------- 肾上腺素：天级题库选题 ---------- */
+  var pendingAdren = null;
+  function openAdrenPick(target, cost) {
+    var p = pool(7);
+    if (!p.length) {
+      G.players[G.turn].score += cost;
+      pendingAdren = null;
+      renderHud(); renderShop();
+      toast('「天」题库当前筛选下没有可用题，已退款');
+      return;
+    }
+    // 随机取最多 6 道不重复题
+    var picks = [], seen = {}, tries = 0;
+    while (picks.length < 6 && tries < 200) {
+      tries++;
+      var q = p[Math.floor(Math.random() * p.length)];
+      if (seen[q.i]) continue;
+      seen[q.i] = 1; picks.push(q);
+    }
+    $('adrenTargetName').textContent = target.name;
+    var box = $('adrenList'); box.innerHTML = '';
+    picks.forEach(function (q) {
+      var d = document.createElement('div'); d.className = 'adren-q';
+      d.innerHTML = '<div class="aq-meta"><span>' + escapeHtml(q.s) + '</span>' +
+        '<span>' + escapeHtml(KIND[q.k]) + '</span>' +
+        '<span>' + (q.t === 'choice' ? '选择' : '填空') + '</span></div>' +
+        '<div class="aq-text">' + mathHtml(q.q) + '</div>' +
+        '<div class="aq-ans">正确答案：' + mathHtml(q.at) + '</div>';
+      d.onclick = function () { pickAdren(q, target, cost); };
+      box.appendChild(d);
+    });
+    $('shopTargets').classList.add('hidden');
+    $('adrenMask').classList.remove('hidden');
+    renderHud(); renderShop();
+    if (G.timer) { clearInterval(G.timer); G.timer = null; }
+  }
+  function pickAdren(q, target, cost) {
+    target.adrenaline = q;
+    pendingAdren = null;
+    $('adrenMask').classList.add('hidden');
+    renderHud(); renderShop();
+    toast('已锁定天级题给 ' + target.name + '，下一回合使用');
+    beep(1020, .06);
+  }
+  function closeAdren() {
+    // 取消：退款
+    if (pendingAdren) {
+      G.players[G.turn].score += pendingAdren.cost;
+      pendingAdren = null;
+      renderHud(); renderShop();
+      toast('已取消选题，费用已退还');
+    }
+    $('adrenMask').classList.add('hidden');
+    // 保留在商店内，计时维持暂停；关闭商店时由 closeShop 续时
+  }
+  $('btnCloseAdren').onclick = closeAdren;
+
+  /* ---------- 嘲讽系统（W 键） ---------- */
+  var TAUNTS = [
+    '这题你都不会？我替你着急。',
+    '别慌，你还有下一次……大概吧。',
+    '答案是不是已经写在脸上了？',
+    '菜就多练，我先表演一个。',
+    '你这波有点东西，但不多。',
+    '我在小数点后都替你想好了。'
+  ];
+  var tauntTarget = -1;
+  function renderTaunt() {
+    var box = $('tauntTargets'); box.innerHTML = '';
+    G.players.forEach(function (p, i) {
+      if (i === G.turn) return;
+      var b = document.createElement('button');
+      b.textContent = (p.bot ? '🤖 ' : '') + p.name;
+      b.className = tauntTarget === i ? 'on' : '';
+      b.onclick = function () { tauntTarget = i; renderTaunt(); };
+      box.appendChild(b);
+    });
+    var list = $('tauntPhrases'); list.innerHTML = '';
+    TAUNTS.forEach(function (t) {
+      var b = document.createElement('button'); b.textContent = t;
+      b.onclick = function () { $('tauntInput').value = t; };
+      list.appendChild(b);
+    });
+  }
+  function openTaunt() {
+    if (!G.battle || !G.players.length) { toast('只有在多人／人机对战中才能嘲讽'); return; }
+    if (G.players.length < 2) { toast('至少需要两名玩家'); return; }
+    if (!$('shopMask').classList.contains('hidden')) closeShop();
+    if (!$('devMask').classList.contains('hidden')) toggleDev(false, true);
+    tauntTarget = -1;
+    renderTaunt(); $('tauntInput').value = '';
+    $('tauntMask').classList.remove('hidden');
+    if (G.timer) { clearInterval(G.timer); G.timer = null; }   // 暂停倒计时
+  }
+  function closeTaunt() {
+    $('tauntMask').classList.add('hidden');
+    if (G.battle && G.timeLimit > 0 && !G.locked && G.timeLeft > 0) startTimer(G.timeLeft, true);
+  }
+  function sendTaunt() {
+    if (!G.battle || $('tauntMask').classList.contains('hidden')) return;
+    if (tauntTarget < 0 || !G.players[tauntTarget]) { toast('先选择嘲讽对象'); return; }
+    var text = $('tauntInput').value.trim() || TAUNTS[Math.floor(Math.random() * TAUNTS.length)];
+    var from = G.players[G.turn], to = G.players[tauntTarget];
+    to.taunted = true;
+    closeTaunt();
+    animateTaunt(from.name, to.name, text);
+    toast('已嘲讽 ' + to.name + '，其下一题难度降低');
+    beep(720, .09);
+    renderHud();
+  }
+  var REPLIES = [
+    '你礼貌吗？😡', '就这？我闭着眼都能答。😏', '急了急了，你急了。',
+    '别挣扎了，认命吧。😈', '这题要是你答对了，我把题目吃了。',
+    '给你三分钟，嗯……算了，一分钟。', '我替你的智商捏把汗。🥵',
+    '你确定你不是来凑人数的？', '下一题别丢人了啊。🙃'
+  ];
+  function animateTaunt(from, to, text) {
+    var stage = $('tauntStage');
+    var reply = REPLIES[Math.floor(Math.random() * REPLIES.length)];
+    stage.innerHTML =
+      '<div class="wx-wrap wx-send"><span class="wx-avatar">' + escapeHtml(from.slice(0, 1)) + '</span>' +
+      '<span class="wx-bubble">' + escapeHtml(text) + '</span></div>' +
+      '<div class="wx-wrap wx-reply"><span class="wx-bubble angry">' + escapeHtml(reply) + '</span>' +
+      '<span class="wx-avatar hot">' + escapeHtml(to.slice(0, 1)) + '</span></div>';
+    stage.classList.remove('hidden');
+    clearTimeout(animateTaunt._t);
+    animateTaunt._t = setTimeout(clearTaunt, 3000);
+  }
+  function clearTaunt() {
+    var stage = $('tauntStage');
+    if (stage) { stage.innerHTML = ''; stage.classList.add('hidden'); }
+  }
+  $('btnCloseTaunt').onclick = closeTaunt;
+  $('btnTaunt').onclick = openTaunt;
+  $('tauntMask').addEventListener('click', function (e) { if (e.target === this) closeTaunt(); });
+  $('btnSendTaunt').onclick = sendTaunt;
+
+  /* ---------- 开发者模式（O 键，密码 devczy） ---------- */
+  var DEV_PW = 'devczy';
+  var devUnlocked = false;
+  var devTab = 'score';
+  var devBotForce = '';   // '' | 'right' | 'wrong'
+  var devInfinite = false;
+
+  function shortenedState() {
+    var st = {
+      mode: G.mode, battle: G.battle, players: G.players.length, turn: G.turn,
+      round: G.round, count: G.count, score: G.score, streak: G.streak,
+      correct: G.correct, locked: G.locked, timeLimit: G.timeLimit, timeLeft: G.timeLeft,
+      usedCount: Object.keys(G.used).length, hasBot: !!G.hasBot,
+      currentQuestion: G.current ? G.current.q : null,
+      answer: G.current ? fmtAnswer(G.current.at) : null,
+      settings: S
+    };
+    return JSON.stringify(st, null, 2);
+  }
+  function devTabsHtml() {
+    var tabs = [['score', '分数'], ['question', '题目'], ['turn', '回合'], ['bot', '机器人'], ['system', '系统']];
+    return '<div class="dev-tabs">' + tabs.map(function (t) {
+      return '<button data-dev-tab="' + t[0] + '" class="' + (devTab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function renderDev() {
+    var body = $('devBody');
+    if (!devUnlocked) {
+      body.innerHTML = '<div class="dev-unlock">' +
+        '<div class="lock-ico">🔒</div><h3>开发者模式已锁定</h3>' +
+        '<p>输入密码以解锁全部调试功能</p>' +
+        '<div class="pw-row"><input id="devPwInput" type="password" placeholder="密码" autocomplete="off">' +
+        '<button class="btn small" id="btnDevUnlock">解锁</button></div>' +
+        '<div class="pw-err" id="devPwErr"></div></div>';
+      var inp = $('devPwInput');
+      inp.onkeydown = function (e) { if (e.key === 'Enter') tryUnlock(); };
+      $('btnDevUnlock').onclick = tryUnlock;
+      setTimeout(function () { try { inp.focus(); } catch (e) {} }, 40);
+      return;
+    }
+    var panel = '';
+    if (devTab === 'score') panel = devPanelScore();
+    else if (devTab === 'question') panel = devPanelQuestion();
+    else if (devTab === 'turn') panel = devPanelTurn();
+    else if (devTab === 'bot') panel = devPanelBot();
+    else panel = devPanelSystem();
+    body.innerHTML = devTabsHtml() + '<div class="dev-panel on">' + panel + '</div>';
+  }
+  function tryUnlock() {
+    var v = ($('devPwInput') ? $('devPwInput').value : '').trim();
+    if (v === DEV_PW) {
+      devUnlocked = true; renderDev(); toast('开发者模式已解锁'); beep(1040, .08);
+    } else {
+      var err = $('devPwErr'); if (err) err.textContent = '密码错误';
+      var inp = $('devPwInput'); if (inp) { inp.value = ''; inp.focus(); }
+      beep(200, .12);
+    }
+  }
+  function amtRow(label, act, extra) {
+    return '<div class="dev-sect"><h4>' + label + '</h4><div class="dev-btns">' +
+      '<button class="btn small" data-dev="' + act + '" data-amt="1">+1</button>' +
+      '<button class="btn small" data-dev="' + act + '" data-amt="5">+5</button>' +
+      '<button class="btn small" data-dev="' + act + '" data-amt="10">+10</button>' +
+      '<button class="btn small dev-danger" data-dev="' + act + '" data-amt="-10">-10</button>' +
+      (extra || '') + '</div></div>';
+  }
+  function devPanelScore() {
+    var html = '';
+    if (G.battle && G.players.length) {
+      html += '<div class="dev-sect"><h4>玩家分数</h4>' + G.players.map(function (p, i) {
+        return '<div class="dev-row"><span class="dev-name">' + (p.bot ? '🤖 ' : '') + escapeHtml(p.name) + '</span>' +
+          '<span class="dev-score">' + p.score + '</span>' +
+          '<input class="dev-mini" type="number" value="10" data-dev-pamt="' + i + '">' +
+          '<button class="dev-add" data-dev="padd" data-i="' + i + '">加</button>' +
+          '<button class="dev-add" data-dev="pset0" data-i="' + i + '">归零</button></div>';
+      }).join('') + '</div>';
+      html += amtRow('当前行动玩家', 'curadd');
+    } else {
+      html += amtRow('单人得分', 'soloadd');
+    }
+    html += '<div class="dev-sect"><h4>全员</h4><div class="dev-btns">' +
+      '<button class="btn small" data-dev="alladd" data-amt="10">全员 +10</button>' +
+      '<button class="btn small" data-dev="alladd" data-amt="50">全员 +50</button>' +
+      '<button class="btn small dev-danger" data-dev="allzero">全员归零</button></div></div>';
+    return html;
+  }
+  function devPanelQuestion() {
+    var ans = G.current ? fmtAnswer(G.current.at) : '（无当前题）';
+    return '<div class="dev-sect"><h4>当前题答案</h4><pre class="dev-state">正确答案：<span class="v">' +
+      escapeHtml(ans) + '</span>' + (G.current && G.current.t === 'choice' ? '\n（选项索引 ' + G.current.a + '）' : '') + '</pre></div>' +
+      '<div class="dev-sect"><h4>作答控制</h4><div class="dev-btns">' +
+      '<button class="btn small" data-dev="solve">立即答对</button>' +
+      '<button class="btn small" data-dev="wrong">立即答错</button>' +
+      '<button class="btn small" data-dev="reissue">重出一题</button>' +
+      '<button class="btn small dev-danger" data-dev="clearused">清空已答记录</button></div></div>' +
+      '<div class="dev-sect"><h4>指定下一题难度</h4><div class="dev-btns" id="devDiffBtns">' +
+      DIF.map(function (name, i) { return '<button class="btn small" data-dev="nextdiff" data-d="' + i + '">' + name + '</button>'; }).join('') +
+      '</div><p class="hint" id="devDiffHint">点选后，下一道题强制为该难度。</p></div>';
+  }
+  function devPanelTurn() {
+    if (!G.battle || !G.players.length) return '<div class="dev-off">当前不在对战中，回合控制不可用。</div>';
+    return '<div class="dev-sect"><h4>跳转回合</h4><div class="dev-btns">' +
+      G.players.map(function (p, i) {
+        return '<button class="btn small' + (i === G.turn ? ' dev-danger' : '') + '" data-dev="goto" data-i="' + i + '">' +
+          (p.bot ? '🤖' : '') + escapeHtml(p.name) + '</button>';
+      }).join('') + '</div></div>' +
+      '<div class="dev-sect"><h4>流程</h4><div class="dev-btns">' +
+      '<button class="btn small" data-dev="nextturn">下一回合</button>' +
+      '<button class="btn small" data-dev="finish">立即结算</button></div></div>' +
+      '<div class="dev-sect"><h4>清理状态</h4><div class="dev-btns">' +
+      '<button class="btn small dev-danger" data-dev="clearflags">清除全员道具状态</button>' +
+      '<button class="btn small" data-dev="reviveall">解除全员禁锢</button></div></div>';
+  }
+  function devPanelBot() {
+    return '<div class="dev-sect"><h4>人机强度</h4><div class="dev-btns">' +
+      [1, 3, 5, 7, 10].map(function (n) {
+        return '<button class="btn small' + (S.botLevel === n ? ' dev-danger' : '') + '" data-dev="botlv" data-n="' + n + '">' + n + ' 级</button>';
+      }).join('') + '</div></div>' +
+      '<div class="dev-sect"><h4>强制作答</h4><div class="dev-btns">' +
+      '<button class="btn small' + (devBotForce === '' ? ' dev-danger' : '') + '" data-dev="botforce" data-v="">随机</button>' +
+      '<button class="btn small' + (devBotForce === 'right' ? ' dev-danger' : '') + '" data-dev="botforce" data-v="right">全对</button>' +
+      '<button class="btn small' + (devBotForce === 'wrong' ? ' dev-danger' : '') + '" data-dev="botforce" data-v="wrong">全错</button>' +
+      '<button class="btn small" data-dev="botanswer">让人机立刻作答</button></div>' +
+      '<p class="hint">强制作答仅影响人机玩家的答题结果。</p></div>';
+  }
+  function devPanelSystem() {
+    return '<div class="dev-sect"><h4>实时状态</h4><pre class="dev-state" id="devStateBox">' +
+      escapeHtml(shortenedState()) + '</pre></div>' +
+      '<div class="dev-sect"><h4>计时</h4><div class="dev-btns">' +
+      '<button class="btn small" data-dev="timeadd" data-amt="10">+10 秒</button>' +
+      '<button class="btn small dev-danger" data-dev="timeadd" data-amt="-10">-10 秒</button>' +
+      '<button class="btn small' + (devInfinite ? ' dev-danger' : '') + '" data-dev="infinite">' +
+      (devInfinite ? '无限时间：开' : '无限时间：关') + '</button></div></div>' +
+      '<div class="dev-sect"><h4>危险操作</h4><div class="dev-btns">' +
+      '<button class="btn small dev-danger" data-dev="resetgame">重置本局</button>' +
+      '<button class="btn small dev-danger" data-dev="relock">重新上锁</button></div></div>';
+  }
+  function devAddScore(i, amt) {
+    if (!G.players[i]) return;
+    G.players[i].score += amt;
+    renderHud(); renderDev();
+    toast(G.players[i].name + ' ' + (amt >= 0 ? '+' : '') + amt + ' 分（开发者）'); beep(880, .05);
+  }
+  $('devBody').addEventListener('click', function (e) {
+    var tab = e.target.closest('[data-dev-tab]');
+    if (tab) { devTab = tab.getAttribute('data-dev-tab'); renderDev(); return; }
+    var b = e.target.closest('button[data-dev]');
+    if (!b) return;
+    var act = b.getAttribute('data-dev');
+    var amt = Number(b.getAttribute('data-amt'));
+    var i = Number(b.getAttribute('data-i'));
+    var cur = G.players[G.turn];
+    switch (act) {
+      case 'padd':
+        var inp = $('devBody').querySelector('[data-dev-pamt="' + i + '"]');
+        devAddScore(i, Number(inp ? inp.value : 0)); break;
+      case 'pset0':
+        if (G.players[i]) { G.players[i].score = 0; renderHud(); renderDev(); toast(G.players[i].name + ' 分数已归零'); }
+        break;
+      case 'curadd':
+        if (G.battle && cur) devAddScore(G.turn, amt); else toast('仅对战中可用'); break;
+      case 'soloadd':
+        G.score += amt; renderHud(); renderDev(); toast('单人 ' + (amt >= 0 ? '+' : '') + amt + ' 分'); break;
+      case 'alladd':
+        G.players.forEach(function (p) { p.score += amt; }); renderHud(); renderDev(); toast('全员 ' + (amt >= 0 ? '+' : '') + amt + ' 分'); break;
+      case 'allzero':
+        G.players.forEach(function (p) { p.score = 0; }); G.score = 0; renderHud(); renderDev(); toast('全员分数已归零'); break;
+      case 'solve':
+      case 'wrong':
+        if (G.locked || !G.current) { toast('当前无可作答题目'); break; }
+        var val = (act === 'solve')
+          ? (G.current.t === 'choice' ? G.current.a : G.current.at)
+          : (G.current.t === 'choice' ? (G.current.a + 1) % G.current.o.length : '___dev_wrong___');
+        submitAnswer(val, false); toast('开发者：' + (act === 'solve' ? '强制答对' : '强制答错')); break;
+      case 'reissue':
+        if (G.locked) { toast('先完成当前题'); break; }
+        nextQuestion(); toast('已重新出题'); break;
+      case 'clearused':
+        G.used = {}; G.usedText = {}; toast('已答记录已清空'); break;
+      case 'nextdiff':
+        forcedNextDiff = Number(b.getAttribute('data-d'));
+        $('devDiffHint').textContent = '已设置：下一题强制为「' + DIF[forcedNextDiff] + '」。';
+        toast('下一题难度：' + DIF[forcedNextDiff]); break;
+      case 'goto':
+        if (!G.players[i]) break;
+        clearTimeout(G.nextTimer); clearTimeout(G.botTimer); stopTimer(); clearType();
+        G.turn = i; renderHud(); nextQuestion(); toast('已跳转到 ' + G.players[i].name); break;
+      case 'nextturn':
+        clearTimeout(G.nextTimer); clearType(); advanceTurnForce(); break;
+      case 'finish':
+        finishGame(); break;
+      case 'clearflags':
+        G.players.forEach(function (p) {
+          for (var k in p) if (typeof p[k] === 'boolean') p[k] = false;
+          p.adrenaline = null; p.vampFrom = null;
+        });
+        renderHud(); renderDev(); toast('道具状态已清除'); break;
+      case 'reviveall':
+        G.players.forEach(function (p) {
+          p.out = false;
+          if (p.score < 0) p.score = 0;
+        });
+        renderHud(); renderDev(); toast('已解除全员禁锢'); break;
+      case 'botlv':
+        S.botLevel = Number(b.getAttribute('data-n')); saveSettings(); renderDev(); toast('人机强度：' + S.botLevel + ' 级'); break;
+      case 'botforce':
+        devBotForce = b.getAttribute('data-v'); renderDev(); toast('人机作答：' + (devBotForce === 'right' ? '全对' : devBotForce === 'wrong' ? '全错' : '随机')); break;
+      case 'botanswer':
+        clearTimeout(G.botTimer); scheduleBotAnswer(); toast('已触发人机作答'); break;
+      case 'timeadd':
+        G.timeLeft = Math.max(0, G.timeLeft + amt); updateTimer(); toast('时间 ' + (amt >= 0 ? '+' : '') + amt + ' 秒'); break;
+      case 'infinite':
+        devInfinite = !devInfinite; renderDev(); toast('无限时间：' + (devInfinite ? '开' : '关')); break;
+      case 'resetgame':
+        if (G.battle) startBattle(G.players.map(function (p) { return p.name; }),
+          G.players.map(function (p) { return p.diff; }),
+          G.players.map(function (p) { return p.bot ? 'bot' : 'human'; }));
+        else startSolo();
+        toast('本局已重置'); break;
+      case 'relock':
+        devUnlocked = false; devBotForce = ''; devInfinite = false; renderDev(); toast('已重新上锁'); break;
+    }
+  });
+  function toggleDev(force, noResume) {
+    var mask = $('devMask');
+    var wasOpen = !mask.classList.contains('hidden');
+    var open = typeof force === 'boolean' ? force : !wasOpen;
+    if (open === wasOpen) return;
+    mask.classList.toggle('hidden', !open);
+    $('devBadge').classList.toggle('hidden', !open);
+    if (open) {
+      if (!$('shopMask').classList.contains('hidden')) closeShop();
+      if (!$('tauntMask').classList.contains('hidden')) closeTaunt();
+      renderDev(); beep(660, .05);
+      if (G.timer) { clearInterval(G.timer); G.timer = null; }   // 暂停倒计时
+    } else if (!noResume) {
+      if (G.timeLimit > 0 && !G.locked && G.timeLeft > 0) startTimer(G.timeLeft, true);
+    }
+  }
+  $('btnCloseDev').onclick = function () { toggleDev(false); };
+  $('devMask').addEventListener('click', function (e) { if (e.target === this) toggleDev(false); });
+
+  /* ---------- 更新日志 ---------- */
+  var CHANGELOG = [
+    { v: '3.2', date: '2026-11-18', items: [
+      '<b>题库质量修复</b>：重建 260 余道新增题的干扰项——按答案同类配对，消除「问诗人给文章名」「问常识给动物名」「数字题配无关词」等跨类问题，并清除重复选项与自指项。',
+      '<b>开发者模式暂停</b>：打开开发者面板时暂停倒计时，关闭后按剩余时间恢复；返回主页 / 开商店 / 嘲讽时不误恢复。'
+    ] },
+    { v: '3.1', date: '2026-11-18', items: [
+      '<b>题库扩充</b>：新增 1,101 道语文 / 英语 / 常识题，总量 15,595 道，题干全部唯一。',
+      '<b>人机作答</b>：人机答填空题时展示它填写的答案、对错与正确答案。'
+    ] },
+    { v: '3.0', date: '2026-11-17', items: [
+      '<b>人机对战</b>：实验性玩法支持 1~6 人，逐人选择玩家/人机与难度，人机强度 1~10 级。',
+      '<b>嘲讽系统</b>：实体按钮/W 键，9 句随机回应，被嘲讽者下一题难度降低。',
+      '<b>肾上腺素</b>：定向购买后从「天」题库选一道题锁定给目标。',
+      '<b>开发者模式</b>：密码解锁，分数/题目/回合/机器人/系统五大调试面板；M 键查看当前参数。',
+      '<b>豪赌卡</b>：1 分博 1000 分，负分者本局禁锢出局。',
+      '难度扩为 8 档（新增「幼儿」），题库 14,494 道；新增微积分开关与 4 个实验道具。'
+    ] },
+    { v: '2.1', date: '2026-11-16', items: [
+      '多人对战答对加分改为 <b>1~10 随机</b>，与题目难度无关。',
+      '新增 <b>O 键开发者模式</b>：对战中可为任意玩家加分。'
+    ] },
+    { v: '2.0', date: '2026-11-16', items: [
+      '题数设置、商店改价、7 档难度、分级对战，题库扩至 14,386 道。',
+      '主页新增 4 个可用工具：随机抽题 / 智商测试 / 千万别点 / 每日挑战。',
+      '定向道具支持 2 人以上自选目标；排名与侧栏展示玩家道具。'
+    ] },
+    { v: '1.0', date: '2026-11-15', items: [
+      '首发版本：11,757 道题、5 档难度、单人/多人对战与道具商店。',
+      '跃升计划开场 Logo、PCL 风格动画与打字机反馈。'
+    ] }
+  ];
+  function renderChangelog() {
+    $('logBody').innerHTML = CHANGELOG.map(function (v, idx) {
+      return '<div class="log-ver' + (idx ? ' old' : '') + '">' +
+        '<div class="log-head"><h3>v' + v.v + '</h3><span class="log-date">' + v.date + '</span></div>' +
+        '<ul class="log-items">' + v.items.map(function (it) { return '<li>' + it + '</li>'; }).join('') +
+        '</ul></div>';
+    }).join('');
+  }
+  function toggleLog(force) {
+    var mask = $('logMask');
+    var open = typeof force === 'boolean' ? force : mask.classList.contains('hidden');
+    if (open) renderChangelog();
+    mask.classList.toggle('hidden', !open);
+  }
+  $('btnChangelog').onclick = function () { toggleLog(); };
+  $('btnCloseLog').onclick = function () { toggleLog(false); };
+  $('logMask').addEventListener('click', function (e) { if (e.target === this) toggleLog(false); });
+
+  /* ---------- M 键：当前参数 ---------- */
+  function toggleParam(force) {
+    var mask = $('paramMask');
+    var open = typeof force === 'boolean' ? force : mask.classList.contains('hidden');
+    if (open) {
+      $('paramBody').textContent = shortenedState();
+      mask.classList.remove('hidden');
+      if (!$('shopMask').classList.contains('hidden')) { /* 保留商店，参数在其上层 */ }
+      beep(700, .04);
+    } else mask.classList.add('hidden');
+  }
+  $('btnCloseParam').onclick = function () { toggleParam(false); };
+  $('paramMask').addEventListener('click', function (e) { if (e.target === this) toggleParam(false); });
+
+  /* ---------- 键盘 ---------- */
+  document.addEventListener('keydown', function (e) {
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === 'o' || e.key === 'O') { e.preventDefault(); toggleDev(); return; }
+    if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleParam(); return; }
+    if (e.key === 'w' || e.key === 'W') {
+      if (!$('tauntMask').classList.contains('hidden')) closeTaunt(); else openTaunt();
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (!$('devMask').classList.contains('hidden')) toggleDev(false);
+      if (!$('paramMask').classList.contains('hidden')) toggleParam(false);
+      if (!$('logMask').classList.contains('hidden')) toggleLog(false);
+      if (!$('adrenMask').classList.contains('hidden')) closeAdren();
+      if (!$('tauntMask').classList.contains('hidden')) closeTaunt();
+      return;
+    }
+    if (e.key === 'Enter' && !introDone) { enterApp(); return; }
+    var gameOn = $('screen-game').classList.contains('active');
+    if (e.key === 'q' || e.key === 'Q') { if (gameOn && G.battle) { e.preventDefault(); openShop(); } return; }
+    if (!gameOn) return;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (skipType()) return;
+      if (G.locked) { if (G.mode === 'battle') advanceTurnForce(); return; }
+      if (G.current && G.current.t === 'blank') submitAnswer($('blankInput').value, false);
+      return;
+    }
+    if (!G.locked && G.current && G.current.t === 'choice' && /^[1-4]$/.test(e.key)) {
+      var i = Number(e.key) - 1;
+      if (!$('options').children[i].classList.contains('hidden')) selectOption(i);
+    }
+  });
+  function advanceTurnForce() {
+    if (!G.battle) return;
+    clearTimeout(G.nextTimer);
+    clearType();
+    $('feedback').classList.add('hidden');
+    if (G.round > S.battleRounds) finishGame(); else advanceTurn();
+  }
+  $('blankInput').addEventListener('keydown', function (e) { e.stopPropagation(); });
+  $('blankInput').addEventListener('keyup', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); submitAnswer(this.value, false); }
+  });
+
+  /* ---------- 主页四个工具 ---------- */
+  function comma(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  $('heroMeta').textContent = comma(BANK.meta.total) + ' 道题目 · ' + DIF.length +
+    ' 档难度 · ' + Object.keys(KIND).length + ' 类题型 · 单人 / 多人 / 人机对战';
+
+  // 1. 随机抽题
+  var randDiff = S.diff;
+  function renderRandDiff() {
+    var seg = $('randDiffSeg'); seg.innerHTML = '';
+    DIF.forEach(function (name, i) {
+      var b = document.createElement('button'); b.textContent = name;
+      b.className = randDiff === i ? 'on' : '';
+      b.onclick = function () { randDiff = i; renderRandDiff(); };
+      seg.appendChild(b);
+    });
+  }
+  $('featRandom').onclick = function () { renderRandDiff(); show('screen-random'); };
+  $('randDraw').onclick = function () {
+    var p = pool(randDiff);
+    if (!p.length) { toast('当前筛选没有题目'); return; }
+    var q = p[Math.floor(Math.random() * p.length)];
+    $('randCard').classList.remove('hidden');
+    $('randMeta').innerHTML = '<span>' + DIF[q.d] + '</span><span>' + q.s + '</span><span>' + KIND[q.k] + '</span>';
+    $('randQ').innerHTML = mathHtml(q.q);
+    $('randAnswer').innerHTML = '正确答案：' + mathHtml(q.at);
+    $('randAnswer').classList.add('hidden');
+    var box = $('randOpts'); box.innerHTML = '';
+    if (q.t === 'choice') {
+      q.o.forEach(function (text, i) {
+        var b = document.createElement('button');
+        b.innerHTML = '<b>' + ['A', 'B', 'C', 'D'][i] + '</b>　' + mathHtml(text);
+        b.onclick = function () { $('randAnswer').classList.remove('hidden'); };
+        box.appendChild(b);
+      });
+    }
+  };
+  $('randReveal').onclick = function () { $('randAnswer').classList.toggle('hidden'); };
+
+  // 通用快答引擎（智商测试 / 每日挑战共用）
+  function runQuiz(list, cfg) {
+    var idx = 0, correct = 0, locked = false;
+    cfg.card.classList.remove('hidden'); cfg.result.classList.add('hidden');
+    function finish() {
+      cfg.card.classList.add('hidden'); cfg.result.classList.remove('hidden');
+      cfg.onFinish(correct, list.length);
+    }
+    function render() {
+      if (idx >= list.length) { finish(); return; }
+      var q = list[idx];
+      cfg.progress.textContent = '第 ' + (idx + 1) + ' / ' + list.length + ' 题';
+      cfg.q.innerHTML = mathHtml(q.q);
+      cfg.opts.innerHTML = '';
+      q.o.forEach(function (text, i) {
+        var b = document.createElement('button');
+        b.innerHTML = '<b>' + ['A', 'B', 'C', 'D'][i] + '</b>　' + mathHtml(text);
+        b.onclick = function () {
+          if (locked) return; locked = true;
+          var ok = i === q.a;
+          if (ok) { correct++; b.classList.add('right'); }
+          else { b.classList.add('wrong'); cfg.opts.children[q.a].classList.add('right'); }
+          beep(ok ? 880 : 260, .05);
+          setTimeout(function () { locked = false; idx++; render(); }, ok ? 420 : 850);
+        };
+        cfg.opts.appendChild(b);
+      });
+    }
+    render();
+  }
+  function choicePool(diffs) {
+    var out = [];
+    diffs.forEach(function (d) {
+      pool(d).forEach(function (q) { if (q.t === 'choice' && q.o.length === 4) out.push(q); });
+    });
+    return out;
+  }
+  function shuffle(arr, rnd) {
+    rnd = rnd || Math.random;
+    for (var i = arr.length - 1; i > 0; i--) {
+      var j = Math.floor(rnd() * (i + 1)), t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    return arr;
+  }
+
+  // 2. 智商测试
+  $('featIQ').onclick = function () { show('screen-iq'); };
+  $('iqStart').onclick = function () {
+    var list = shuffle(choicePool([3, 4, 5, 6])).slice(0, 10);
+    if (list.length < 10) { toast('可用题目不足'); return; }
+    $('iqResult').classList.add('hidden');
+    runQuiz(list, {
+      card: $('iqCard'), progress: $('iqProgress'), q: $('iqQ'), opts: $('iqOpts'),
+      result: $('iqResult'),
+      onFinish: function (n) {
+        var iq = 80 + n * 8;
+        var label = iq >= 150 ? '天选之人' : iq >= 130 ? '大聪明' : iq >= 110 ? '高于平均' : iq >= 95 ? '普通人' : '再练练';
+        $('iqResult').innerHTML = '<small>估算脑力值</small><b>IQ ' + iq + '</b><small>答对 ' + n +
+          ' / 10 题 · ' + label + '（娱乐向，别当真）</small>';
+      }
+    });
+  };
+
+  // 3. 千万别点
+  var dontMsgs = [
+    '你确定要这么做吗？', '真的要点？我可没骗你。', '手滑了吧？再想想。',
+    '第 4 次了，你是在挑战我吗？', 'PCL2 看到这按钮都沉默了。',
+    '别点了，按钮快被你点秃了。', '警告：再点也没奖励。',
+    '你赢了，我认输。', '真的没有隐藏彩蛋。', '隐藏成就：好奇心过剩！'
+  ];
+  var dontN = 0;
+  $('featDont').onclick = function () { show('screen-dont'); };
+  $('dontBtn').onclick = function () {
+    dontN++;
+    var b = this;
+    b.textContent = dontN < 3 ? '你真的要点？' : dontN < 6 ? '再点一下试试' : '别点了求你了';
+    $('dontMsg').textContent = dontMsgs[Math.min(dontN, dontMsgs.length) - 1];
+    $('dontCount').textContent = '已点击 ' + dontN + ' 次';
+    b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+    beep(220 + dontN * 30, .04);
+    if (dontN === 10) toast('隐藏成就：好奇心过剩');
+  };
+
+  // 4. 每日挑战（按日期固定题目，记录当日最佳）
+  function dateKey() {
+    var d = new Date();
+    return '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  }
+  function seeded(s) {
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  var dayKey = 'ysjh_daily_' + dateKey();
+  function renderDayInfo() {
+    var best = Number(localStorage.getItem(dayKey) || 0);
+    $('dayInfo').textContent = dateKey() + ' 固定 10 题 · 今日最佳 ' + (best || '—') + ' 分';
+  }
+  $('featDaily').onclick = function () { renderDayInfo(); show('screen-daily'); };
+  $('dayStart').onclick = function () {
+    var seed = 0, k = dateKey();
+    for (var i = 0; i < k.length; i++) seed = (seed * 31 + k.charCodeAt(i)) >>> 0;
+    var list = shuffle(choicePool([2, 3]), seeded(seed)).slice(0, 10);
+    if (list.length < 10) { toast('可用题目不足'); return; }
+    $('dayResult').classList.add('hidden');
+    runQuiz(list, {
+      card: $('dayCard'), progress: $('dayProgress'), q: $('dayQ'), opts: $('dayOpts'),
+      result: $('dayResult'),
+      onFinish: function (n) {
+        var score = n * 10, best = Number(localStorage.getItem(dayKey) || 0), isNew = score > best;
+        if (isNew) { try { localStorage.setItem(dayKey, String(score)); } catch (e) {} }
+        $('dayResult').innerHTML = '<small>今日得分</small><b>' + score + '</b><small>答对 ' + n +
+          ' / 10 题' + (isNew ? ' · 新纪录！' : ' · 最佳 ' + best + ' 分') + '</small>';
+        renderDayInfo();
+      }
+    });
+  };
+})();

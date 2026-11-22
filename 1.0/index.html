@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跃升计划 · 超级挑战</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="light">
+
+<div id="intro" class="intro">
+  <div class="intro-sky"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="intro-ring"></div>
+  <svg class="intro-logo" viewBox="0 0 620 190" aria-label="跃升计划">
+    <text x="310" y="112" text-anchor="middle">跃升计划</text>
+  </svg>
+  <div class="intro-sub">SUPER CHALLENGE · 每一次作答，都在向上</div>
+  <div class="intro-tip">点击任意处进入</div>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">跃</span><span>跃升计划</span><small>超级挑战</small></div>
+    <div class="top-stats">
+      <div class="stat"><span>模式</span><b id="hudMode">单人</b></div>
+      <div class="stat"><span>得分</span><b id="hudScore">0</b></div>
+      <div class="stat"><span>连对</span><b id="hudStreak">0</b></div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btnSettings" title="设置">设置</button>
+      <button class="icon-btn ghost" id="btnHome" title="返回主菜单">主页</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- 主菜单 -->
+    <section id="screen-menu" class="screen active">
+      <div class="hero card enter">
+        <div class="hero-badge">超 · 级 · 挑 · 战</div>
+        <h1>把每一道题<br><em>变成向上的台阶</em></h1>
+        <p>11,000+ 题目 · 5 档难度 · 5 类题型 · 单人刷分与多方对战</p>
+        <div class="hero-buttons">
+          <button class="btn primary" id="btnSolo">开始单人挑战 <span>→</span></button>
+          <button class="btn" id="btnBattle">实验性玩法 · 多方对战</button>
+        </div>
+      </div>
+      <div class="feature-grid">
+        <div class="feature enter d1"><span class="feature-ico i1">√</span><b>选择 · 填空</b><small>两种作答方式随机出现</small></div>
+        <div class="feature enter d2"><span class="feature-ico i2">↑</span><b>五档难度</b><small>从弱智到 piggod</small></div>
+        <div class="feature enter d3"><span class="feature-ico i3">五</span><b>五类题目</b><small>数学 / 语文 / 英语 / 常识</small></div>
+        <div class="feature enter d4"><span class="feature-ico i4">Q</span><b>对战商店</b><small>手铐、扒手、双倍卡……</small></div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="screen-settings" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>设置</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="setting-block">
+          <label>题目难度</label>
+          <div class="seg" id="difficultySeg"></div>
+          <p class="hint" id="difficultyHint"></p>
+        </div>
+        <div class="setting-block">
+          <label>科目开关 <small>（关闭的科目不会出现）</small></label>
+          <div class="subject-toggles" id="subjectToggles"></div>
+        </div>
+        <div class="setting-block">
+          <label>体验</label>
+          <div class="switch-row">
+            <span>打字机效果</span><button class="switch" id="swType" data-on="1"></button>
+          </div>
+          <div class="switch-row">
+            <span>界面动画</span><button class="switch" id="swAnim" data-on="1"></button>
+          </div>
+          <div class="switch-row">
+            <span>按键音效</span><button class="switch" id="swSound" data-on="0"></button>
+          </div>
+          <div class="range-row"><span>打字速度</span><input type="range" id="rgSpeed" min="8" max="80" step="2" value="26"><b id="lbSpeed">26ms</b></div>
+        </div>
+        <div class="setting-foot">设置自动保存在本机浏览器。</div>
+      </div>
+    </section>
+
+    <!-- 对战Setup -->
+    <section id="screen-battle-setup" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>多方对战 · 房间设置</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="setting-block">
+          <label>对战人数 <small>（2~4 人）</small></label>
+          <div class="seg" id="playerCountSeg"></div>
+        </div>
+        <div class="setting-block">
+          <label>玩家代号</label>
+          <div class="player-inputs" id="playerInputs"></div>
+        </div>
+        <div class="setting-block">
+          <label>回合限时</label>
+          <div class="seg" id="timerSeg"></div>
+        </div>
+        <button class="btn primary wide" id="btnBattleStart">创建对战房间</button>
+      </div>
+    </section>
+
+    <!-- 答题 -->
+    <section id="screen-game" class="screen">
+      <div class="game-layout">
+        <div class="question-card card" id="questionCard">
+          <div class="q-meta">
+            <span class="tag kind" id="tagKind">计算演算</span>
+            <span class="tag diff" id="tagDiff">正常</span>
+            <span class="tag subj" id="tagSubj">数学</span>
+            <span class="tag pts" id="tagPts">+3 分</span>
+            <span class="q-index" id="qIndex">第 1 题</span>
+          </div>
+          <div class="turn-strip hidden" id="turnStrip">
+            <span id="turnName">玩家1</span> 的回合
+            <span class="timer" id="timerText">30s</span>
+          </div>
+          <div class="q-text" id="qText">题目加载中…</div>
+
+          <div class="options" id="options"></div>
+          <div class="blank-wrap hidden" id="blankWrap">
+            <input id="blankInput" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="输入答案，回车提交">
+            <button class="btn primary" id="btnSubmit">提交</button>
+          </div>
+          <div class="q-actions">
+            <button class="btn small ghost" id="btnSkip">跳过本题</button>
+            <button class="btn small ghost hidden" id="btnShop">商店 <kbd>Q</kbd></button>
+            <span class="q-tip" id="qTip">回车提交 · 点击打字内容可跳过动画</span>
+          </div>
+          <div class="feedback hidden" id="feedback"></div>
+        </div>
+        <aside class="side card" id="sidePanel">
+          <h3 id="sideTitle">本局数据</h3>
+          <div id="soloStats" class="stat-list"></div>
+          <div id="rankList" class="rank-list hidden"></div>
+          <div class="side-foot" id="sideFoot">题目来自本地题库，离线可用。</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 结算 -->
+    <section id="screen-result" class="screen">
+      <div class="panel card enter">
+        <div class="result-title" id="resultTitle">挑战结束</div>
+        <div class="result-score" id="resultScore">0</div>
+        <div class="result-sub" id="resultSub"></div>
+        <div id="resultRank" class="result-rank"></div>
+        <div class="hero-buttons">
+          <button class="btn primary" id="btnAgain">再来一局</button>
+          <button class="btn" data-close="screen-menu">返回主页</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 商店 -->
+<div id="shopMask" class="mask hidden">
+  <div class="shop card">
+    <div class="shop-head"><h2>道具商店</h2><div>余额 <b id="shopMoney">0</b> 分</div><button class="icon-btn" id="btnCloseShop">关闭</button></div>
+    <p class="shop-tip">按 Q 打开 / 关闭商店。道具在结算本题后按说明生效。</p>
+    <div class="shop-grid" id="shopGrid"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="questions.js" charset="utf-8"></script>
+<script src="app.js" charset="utf-8"></script>
+</body>
+</html>
