@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>跃升计划 · 登 4.0 snapshot 15</title>
+<title>跃升计划 · 登 4.0 snapshot 16</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="light">
@@ -20,13 +20,13 @@
     <text class="logo-deng-main" x="296" y="112" text-anchor="middle">跃升计划</text>
     <text class="logo-deng-sub" x="452" y="112" text-anchor="start">· 登</text>
   </svg>
-  <div class="intro-sub">YUESHENG · DENG 4.0 SNAPSHOT 15 · 每一次作答，都在向上</div>
+  <div class="intro-sub">YUESHENG · DENG 4.0 SNAPSHOT 16 · 每一次作答，都在向上</div>
   <div class="intro-tip">点击任意处进入</div>
 </div>
 
 <div id="app" class="app hidden">
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">跃</span><span>跃升计划 · 登</span><small>4.0 snapshot 15</small></div>
+    <div class="brand"><span class="brand-mark">跃</span><span>跃升计划 · 登</span><small>4.0 snapshot 16</small></div>
     <div class="top-stats">
       <div class="stat"><span>模式</span><b id="hudMode">单人</b></div>
       <div class="stat"><span>得分</span><b id="hudScore">0</b></div>
@@ -49,7 +49,7 @@
         <p id="heroMeta">题目加载中…</p>
         <div class="hero-buttons">
           <button class="btn primary" id="btnSolo">开始游戏 <span>→</span></button>
-          <button class="btn" id="btnBattle">实验性玩法 · 人机对战</button>
+          <button class="btn" id="btnCalcOnly">实验性玩法 · 仅微积分</button>
         </div>
       </div>
 
@@ -68,8 +68,8 @@
         <div class="mode-grid">
           <button class="mode-card" id="modeSolo"><b>单人对战</b><small>按自己的难度连续答题，刷新最高连对</small></button>
           <button class="mode-card" id="modeMulti"><b>多人对战</b><small>2~4 人轮流答题，道具与排名同场竞技</small></button>
+          <button class="mode-card" id="modeBot"><b>人机对战</b><small>1~6 人混战，逐人选择玩家或人机与强度</small></button>
         </div>
-        <p class="hint">想要人机混战？回主页点「实验性玩法 · 人机对战」。</p>
       </div>
     </section>
 
@@ -100,7 +100,7 @@
         <div class="setting-block">
           <label>实验性玩法</label>
           <div class="switch-row">
-            <span>微积分题目 · 仅微积分</span><button class="switch" id="swCalculus" data-on="0"></button>
+            <span>微积分题目</span><button class="switch" id="swCalculus" data-on="0"></button>
           </div>
           <p class="hint">开启后仅出微积分题；难度、题数与科目开关照常生效。先开启再选择题库规模。</p>
           <div class="seg" id="calcModeSeg"></div>
@@ -276,7 +276,7 @@
 <!-- 商店 -->
 <div id="devMask" class="mask hidden">
     <div class="dev card">
-      <div class="shop-head"><h2>开发者模式</h2><div>v4.0 snapshot 15</div><button class="icon-btn" id="btnCloseDev">关闭</button></div>
+      <div class="shop-head"><h2>开发者模式</h2><div>v4.0 snapshot 16</div><button class="icon-btn" id="btnCloseDev">关闭</button></div>
       <p class="shop-tip">按 O 打开 / 关闭。开发者专用，需密码解锁；密码请自行保管。解锁后可调试分数、题目、回合与机器人。</p>
       <div id="devBody"></div>
       <div class="dev-foot">按 Esc 也可关闭 · 本功能仅影响当前对局</div>

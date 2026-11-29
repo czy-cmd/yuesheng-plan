@@ -68,7 +68,7 @@
   S.battleRounds = Math.max(1, Math.min(50, Math.floor(Number(S.battleRounds) || 5)));
   S.diff = Math.max(0, Math.min(DIF.length - 1, Math.floor(Number(S.diff) || 0)));
   S.botLevel = Math.max(1, Math.min(10, Math.floor(Number(S.botLevel) || 5)));
-  if (['low', 'mid', 'high', 'only'].indexOf(S.calcMode) < 0) S.calcMode = 'low';
+  if (['low', 'mid', 'high'].indexOf(S.calcMode) < 0) S.calcMode = 'low';
   S.calculus = !!S.calculus; S.subjective = !!S.subjective;
   if (!S.expItems || typeof S.expItems !== 'object') S.expItems = {};
   function saveSettings() { try { localStorage.setItem('ysjh_settings', JSON.stringify(S)); } catch (e) {} }
@@ -77,7 +77,7 @@
     mode: 'solo', players: [], turn: 0, round: 1, count: 0,
     score: 0, streak: 0, bestStreak: 0, correct: 0,
     current: null, used: {}, usedText: {}, locked: true, timeLimit: 30, timeLeft: 0, timer: null,
-    hidden: {}, fx: {}, battle: false
+    hidden: {}, fx: {}, battle: false, calcOnly: false
   };
   var forcedNextDiff = -1;   // 开发者模式：强制下一题难度
 
@@ -228,7 +228,7 @@
     swCal.onclick = function () { S.calculus = !S.calculus; saveSettings(); renderSettings(); };
     var calcSeg = $('calcModeSeg'); calcSeg.innerHTML = '';
     calcSeg.classList.toggle('hidden', !S.calculus);
-    var calcModes = [['low', '少 · 100'], ['mid', '中等 · 500'], ['high', '高 · 1000'], ['only', '仅微积分']];
+    var calcModes = [['low', '少 · 100'], ['mid', '中等 · 500'], ['high', '高 · 1000']];
     calcModes.forEach(function (m) {
       var b = document.createElement('button');
       b.textContent = m[1]; b.className = S.calcMode === m[0] ? 'on' : '';
@@ -300,7 +300,7 @@
     $('adrenMask').classList.add('hidden'); $('paramMask').classList.add('hidden');
     pendingAdren = null;
     if (!$('devMask').classList.contains('hidden')) toggleDev(false, true);
-    G.battle = false; show('screen-menu');
+    G.battle = false; G.calcOnly = false; show('screen-menu');
   };
   applyAnim(); renderSettings();
 
@@ -367,7 +367,7 @@
     $('playerInputs').innerHTML = '';
     renderBattleSetup(); show('screen-battle-setup');
   }
-  $('btnBattle').onclick = function () { openBattleSetup(true); };
+  $('modeBot').onclick = function () { openBattleSetup(true); };
   $('modeMulti').onclick = function () { openBattleSetup(false); };
   $('btnBattleStart').onclick = function () {
     var names = [], diffs = [], types = [];
@@ -385,12 +385,16 @@
 
   /* ---------- 题库抽取 ---------- */
   function pool(diff) {
+    var calcOnly = !!G.calcOnly;
     var calcLimit = S.calculus ? (BANK.meta.calculusModes[S.calcMode] || 100) : 0;
-    var key = diff + '|' + (S.calculus ? S.calcMode : 'n') + '|' + (S.subjective ? 's' : 'n') + '|' +
+    var key = diff + '|' + (calcOnly ? 'only' : (S.calculus ? S.calcMode : 'n')) + '|' +
+      (S.subjective ? 's' : 'n') + '|' +
       Object.keys(S.subjects).filter(function (k) { return S.subjects[k]; }).join(',');
     if (!poolCache[key]) {
       poolCache[key] = BANK.questions.filter(function (q) {
-        if (q.d !== diff || !S.subjects[q.s]) return false;
+        if (q.d !== diff) return false;
+        if (!calcOnly && !S.subjects[q.s]) return false;
+        if (calcOnly) return q.g === 'calculus' && q.t !== 'subject';
         if (q.g === 'calculus') return S.calculus && (q.crank || 99999) <= calcLimit;
         if (S.calculus) return false;
         if (q.t === 'subject') return !!S.subjective;
@@ -437,6 +441,7 @@
 
   /* ---------- 游戏启动 ---------- */
   function resetCommon() {
+    G.calcOnly = false;
     G.used = {}; G.usedText = {}; G.count = 0; G.score = 0; G.streak = 0; G.bestStreak = 0;
     G.correct = 0; G.hidden = {}; G.fx = {}; clearType(); stopTimer();
     clearTimeout(G.botTimer); clearTaunt();
@@ -445,6 +450,16 @@
   function startSolo() {
     resetCommon(); G.mode = 'solo'; G.battle = false; G.players = [];
     $('hudMode').textContent = DIF[S.diff] + ' · 单人';
+    $('sideTitle').textContent = '本局数据';
+    $('soloStats').classList.remove('hidden'); $('rankList').classList.add('hidden');
+    $('playerItems').classList.add('hidden');
+    $('turnStrip').classList.add('hidden'); $('btnShop').classList.add('hidden');
+    $('btnTaunt').classList.add('hidden');
+    show('screen-game'); nextQuestion();
+  }
+  function startCalcOnly() {
+    resetCommon(); G.mode = 'solo'; G.battle = false; G.players = []; G.calcOnly = true;
+    $('hudMode').textContent = DIF[S.diff] + ' · 仅微积分';
     $('sideTitle').textContent = '本局数据';
     $('soloStats').classList.remove('hidden'); $('rankList').classList.add('hidden');
     $('playerItems').classList.add('hidden');
@@ -469,11 +484,13 @@
     show('screen-game'); nextQuestion();
   }
   $('btnSolo').onclick = function () { show('screen-mode'); };
+  $('btnCalcOnly').onclick = startCalcOnly;
   $('modeSolo').onclick = startSolo;
   $('btnAgain').onclick = function () {
     if (G.battle) startBattle(G.players.map(function (p) { return p.name; }),
       G.players.map(function (p) { return p.diff; }),
       G.players.map(function (p) { return p.bot ? 'bot' : 'human'; }));
+    else if (G.calcOnly) startCalcOnly();
     else startSolo();
   };
 
@@ -1315,20 +1332,16 @@
 
   /* ---------- 更新日志 ---------- */
   var CHANGELOG = [
-    { v: '4.0 snapshot 15', date: '2026-11-29', items: [
-      '<b>难度压缩</b>：由 10 档缩为 5 档——启蒙 / 进阶 / 大佬 / 神人 / 封神，先直接判断，后多步拆解、跨领域综合、反直觉反转、改写规则。',
-      '<b>差距加大</b>：五档基础分改为 1 / 3 / 8 / 16 / 32，题库按内容复杂度重新分配到五档。',
-      '<b>文案同步</b>：肾上腺素与开发者文本改用动态最高难度，不再写死 L20。'
-    ] },
-    { v: '4.0 snapshot 14', date: '2026-11-29', items: [
+    { v: '4.0', date: '2026-11-29', items: [
       '<b>全新命名</b>：标题与开场 logo 改为「跃升计划 · 登」，不再出现旧副标题。',
-      '<b>10 级难度</b>：从 20 级中选取启蒙、小白、基础、进阶、挑战、大佬、高阶、专家、神人、封神；旧 15,595 题按内容复杂度重新分级。',
-      '<b>题库扩充</b>：新增考公、法考、7 类编程、生物、历史、地理、政治、物理、化学、心理、体育自救、野外生存、3 类美术、音乐常识、乐理；每类 300 道客观题 + 50 道主观题，全部可在设置中开关。',
+      '<b>题库扩充</b>：总计 32,587 道；23 类新科目每类 650 道客观题 + 50 道主观题，网络事实取自 FactualBench，全部可在设置中开关。',
+      '<b>难度重排</b>：压缩为 5 档——启蒙 / 进阶 / 大佬 / 神人 / 封神，基础分 1 / 3 / 8 / 16 / 32，档位间差距明显。',
+      '<b>仅微积分</b>：改为首页实验性玩法，点击即玩；设置内微积分只保留少 / 中等 / 高三档。',
+      '<b>人机对战</b>：从首页入口移到「开始游戏」的模式选择中。',
       '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
       '<b>回合限时</b>：7 档选项——10 秒 · 极限挑战 / 20 秒 · 你挺nb啊 / 30 秒 · 这个是正常人 / 40 秒 · 也不是不行 / 50 秒 · 最高级差不多 / 60 秒 · 虚 / 100 秒 · ？。',
       '<b>科目开关</b>：改为独立弹窗，打开时补全 27 类，旧设置也能看到全部新科目。',
-      '<b>选择题化</b>：11,405 道客观填空题全部改为 4 选 1，文字输入只留给主观题。',
-      '<b>微积分选项</b>：开启后可选少 100 / 中等 500 / 高 1000 / 仅微积分；全部只抽微积分题，难度、题数与科目开关照常生效。'
+      '<b>选择题化</b>：全部客观题改为 4 选 1，文字输入只留给主观题。'
     ] },
     { v: '3.2', date: '2026-11-18', items: [
       '<b>题库质量修复</b>：重建 260 余道新增题的干扰项——按答案同类配对，消除「问诗人给文章名」「问常识给动物名」「数字题配无关词」等跨类问题，并清除重复选项与自指项。',
