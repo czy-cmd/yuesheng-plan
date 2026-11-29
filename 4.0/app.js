@@ -64,7 +64,7 @@
   S.battleRounds = Math.max(1, Math.min(50, Math.floor(Number(S.battleRounds) || 5)));
   S.diff = Math.max(0, Math.min(DIF.length - 1, Math.floor(Number(S.diff) || 0)));
   S.botLevel = Math.max(1, Math.min(10, Math.floor(Number(S.botLevel) || 5)));
-  if (['low', 'mid', 'high'].indexOf(S.calcMode) < 0) S.calcMode = 'low';
+  if (['low', 'mid', 'high', 'only'].indexOf(S.calcMode) < 0) S.calcMode = 'low';
   S.calculus = !!S.calculus; S.subjective = !!S.subjective;
   if (!S.expItems || typeof S.expItems !== 'object') S.expItems = {};
   function saveSettings() { try { localStorage.setItem('ysjh_settings', JSON.stringify(S)); } catch (e) {} }
@@ -233,7 +233,7 @@
     swCal.onclick = function () { S.calculus = !S.calculus; saveSettings(); renderSettings(); };
     var calcSeg = $('calcModeSeg'); calcSeg.innerHTML = '';
     calcSeg.classList.toggle('hidden', !S.calculus);
-    var calcModes = [['low', '少 · 100'], ['mid', '中等 · 500'], ['high', '高 · 1000']];
+    var calcModes = [['low', '少 · 100'], ['mid', '中等 · 500'], ['high', '高 · 1000'], ['only', '仅微积分']];
     calcModes.forEach(function (m) {
       var b = document.createElement('button');
       b.textContent = m[1]; b.className = S.calcMode === m[0] ? 'on' : '';
@@ -1284,13 +1284,13 @@
 
   /* ---------- 更新日志 ---------- */
   var CHANGELOG = [
-    { v: '4.0 snapshot 9', date: '2026-11-29', items: [
+    { v: '4.0 snapshot 10', date: '2026-11-29', items: [
       '<b>全新命名</b>：标题与开场 logo 改为「跃升计划 · 登」，不再出现旧副标题。',
       '<b>20 级难度</b>：按 L1~L20 重新定义难度；旧 15,595 题按内容复杂度重新分级。',
       '<b>题库扩充</b>：新增考公、法考、7 类编程、生物、历史、地理、政治、物理、化学、心理、体育自救、野外生存、3 类美术、音乐常识、乐理；每类 300 道客观题 + 50 道主观题，全部可在设置中开关。',
       '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
       '<b>回合限时</b>：7 档选项——10 秒 · 极限挑战 / 20 秒 · 你挺nb啊 / 30 秒 · 这个是正常人 / 40 秒 · 也不是不行 / 50 秒 · 最高级差不多 / 60 秒 · 虚 / 100 秒 · ？。',
-      '<b>微积分三档</b>：开启后可选少 100 / 中等 500 / 高 1000；开启时仅出微积分题，难度、题数与科目开关照常生效。'
+      '<b>微积分选项</b>：开启后可选少 100 / 中等 500 / 高 1000 / 仅微积分；全部只抽微积分题，难度、题数与科目开关照常生效。'
     ] },
     { v: '3.2', date: '2026-11-18', items: [
       '<b>题库质量修复</b>：重建 260 余道新增题的干扰项——按答案同类配对，消除「问诗人给文章名」「问常识给动物名」「数字题配无关词」等跨类问题，并清除重复选项与自指项。',
