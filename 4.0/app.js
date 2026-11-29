@@ -12,6 +12,7 @@
     survive: '#63884c', oil: '#b66a3e', sketch: '#6f7b86', water: '#4c8fa8', music: '#8a6fc0', theory: '#a07c4c' };
   var SOLO_TOTAL = 20;
   var ALL_SUBJECTS = {};
+  var OLD_SUBJECTS = ['数学', '语文', '英语', '常识'];
   BANK.meta.subjects.forEach(function (n) { ALL_SUBJECTS[n] = true; });
   var DEFAULT = {
     diff: 2,
@@ -38,7 +39,7 @@
     { id: 'comfort', name: '安慰糖', cost: 2, color: '#e28f6d', ico: '糖', desc: '自己下一题答错也得半分。' },
     { id: 'slow', name: '干扰波', cost: 2, color: '#7a86a8', ico: '扰', desc: '选一名玩家，其答题时间减半。' },
     { id: 'revive', name: '复活币', cost: 5, color: '#c25b7e', ico: '复', desc: '自己下一题答错按半分计算。' },
-    { id: 'adrenaline', name: '肾上腺素', cost: 7, color: '#d43f4f', ico: '肾', desc: '选一名玩家，从 L20「封神」题库抽一题，在其下一次回合使用。', forceTarget: true },
+    { id: 'adrenaline', name: '肾上腺素', cost: 7, color: '#d43f4f', ico: '肾', desc: '选一名玩家，从 L' + DIF.length + '「封神」题库抽一题，在其下一次回合使用。', forceTarget: true },
     { id: 'gamble', name: '豪赌卡', cost: 1, color: '#b8862c', ico: '赌',
       desc: '10% 扣 500 分，50% +40 分，39% +100 分，1% +1000 分。这真的是一件好事吗？', exp: true },
     { id: 'freeze', name: '冰冻弹', cost: 5, color: '#69a9e8', ico: '冻', desc: '选一名玩家，其下一题限时 -8 秒。', exp: true },
@@ -421,7 +422,7 @@
     }
     if (cur && cur.adrenaline) {
       var forced = cur.adrenaline; cur.adrenaline = null;
-      toast(cur.name + ' 触发肾上腺素：L20 封神难题！');
+      toast(cur.name + ' 触发肾上腺素：L' + DIF.length + ' 封神难题！');
       return forced;
     }
     if (forcedNextDiff >= 0) {
@@ -744,7 +745,7 @@
       $('playerItems').classList.remove('hidden');
       $('playerItems').innerHTML = '<b>' + escapeHtml(cur.name) + ' 的道具</b>' +
         '<div class="rank-items">' + (itemBadges(cur) || '<span class="empty">暂无道具</span>') + '</div>' +
-        (cur.adrenaline ? '<div class="rank-items"><span class="item-chip hot">肾上腺素 · L20 封神</span></div>' : '');
+        (cur.adrenaline ? '<div class="rank-items"><span class="item-chip hot">肾上腺素 · L' + DIF.length + ' 封神</span></div>' : '');
       $('btnShop').classList.toggle('hidden', !!cur.bot);
     } else {
       var rate = G.count ? Math.round(G.correct / G.count * 100) : 0;
@@ -933,7 +934,7 @@
     G.fx.seeThrough = false;
   }
 
-  /* ---------- 肾上腺素：L20 题库选题 ---------- */
+  /* ---------- 肾上腺素：最高难度题库选题 ---------- */
   var pendingAdren = null;
   function openAdrenPick(target, cost) {
     var p = pool(DIF.length - 1);
@@ -941,7 +942,7 @@
       G.players[G.turn].score += cost;
       pendingAdren = null;
       renderHud(); renderShop();
-      toast('L20 题库当前筛选下没有可用题，已退款');
+      toast('L' + DIF.length + ' 题库当前筛选下没有可用题，已退款');
       return;
     }
     // 随机取最多 6 道不重复题
@@ -958,7 +959,7 @@
       var d = document.createElement('div'); d.className = 'adren-q';
       d.innerHTML = '<div class="aq-meta"><span>' + escapeHtml(q.s) + '</span>' +
         '<span>' + escapeHtml(KIND[q.k]) + '</span>' +
-        '<span>' + (q.t === 'choice' ? '选择' : '填空') + '</span></div>' +
+        '<span>' + (q.t === 'subject' ? '主观' : '选择') + '</span></div>' +
         '<div class="aq-text">' + mathHtml(q.q) + '</div>' +
         '<div class="aq-ans">正确答案：' + mathHtml(q.at) + '</div>';
       d.onclick = function () { pickAdren(q, target, cost); };
@@ -974,7 +975,7 @@
     pendingAdren = null;
     $('adrenMask').classList.add('hidden');
     renderHud(); renderShop();
-    toast('已锁定 L20 题给 ' + target.name + '，下一回合使用');
+    toast('已锁定 L' + DIF.length + ' 题给 ' + target.name + '，下一回合使用');
     beep(1020, .06);
   }
   function closeAdren() {
@@ -1314,13 +1315,19 @@
 
   /* ---------- 更新日志 ---------- */
   var CHANGELOG = [
-    { v: '4.0 snapshot 11', date: '2026-11-29', items: [
+    { v: '4.0 snapshot 15', date: '2026-11-29', items: [
+      '<b>难度压缩</b>：由 10 档缩为 5 档——启蒙 / 进阶 / 大佬 / 神人 / 封神，先直接判断，后多步拆解、跨领域综合、反直觉反转、改写规则。',
+      '<b>差距加大</b>：五档基础分改为 1 / 3 / 8 / 16 / 32，题库按内容复杂度重新分配到五档。',
+      '<b>文案同步</b>：肾上腺素与开发者文本改用动态最高难度，不再写死 L20。'
+    ] },
+    { v: '4.0 snapshot 14', date: '2026-11-29', items: [
       '<b>全新命名</b>：标题与开场 logo 改为「跃升计划 · 登」，不再出现旧副标题。',
-      '<b>20 级难度</b>：按 L1~L20 重新定义难度；旧 15,595 题按内容复杂度重新分级。',
+      '<b>10 级难度</b>：从 20 级中选取启蒙、小白、基础、进阶、挑战、大佬、高阶、专家、神人、封神；旧 15,595 题按内容复杂度重新分级。',
       '<b>题库扩充</b>：新增考公、法考、7 类编程、生物、历史、地理、政治、物理、化学、心理、体育自救、野外生存、3 类美术、音乐常识、乐理；每类 300 道客观题 + 50 道主观题，全部可在设置中开关。',
       '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
       '<b>回合限时</b>：7 档选项——10 秒 · 极限挑战 / 20 秒 · 你挺nb啊 / 30 秒 · 这个是正常人 / 40 秒 · 也不是不行 / 50 秒 · 最高级差不多 / 60 秒 · 虚 / 100 秒 · ？。',
       '<b>科目开关</b>：改为独立弹窗，打开时补全 27 类，旧设置也能看到全部新科目。',
+      '<b>选择题化</b>：11,405 道客观填空题全部改为 4 选 1，文字输入只留给主观题。',
       '<b>微积分选项</b>：开启后可选少 100 / 中等 500 / 高 1000 / 仅微积分；全部只抽微积分题，难度、题数与科目开关照常生效。'
     ] },
     { v: '3.2', date: '2026-11-18', items: [
