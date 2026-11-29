@@ -802,7 +802,7 @@
         if (a.out !== b.out) return a.out ? 1 : -1;
         return b.score - a.score;
       });
-      var alive = G.players.filter(function (p) { return !p.out; });
+      var alive = sorted.filter(function (p) { return !p.out; });
       var champ = alive.length ? alive[0] : sorted[0];
       $('resultTitle').textContent = '对战结束';
       $('resultScore').textContent = champ.score;
@@ -1341,7 +1341,8 @@
       '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
       '<b>回合限时</b>：7 档选项——10 秒 · 极限挑战 / 20 秒 · 你挺nb啊 / 30 秒 · 这个是正常人 / 40 秒 · 也不是不行 / 50 秒 · 最高级差不多 / 60 秒 · 虚 / 100 秒 · ？。',
       '<b>科目开关</b>：改为独立弹窗，打开时补全 27 类，旧设置也能看到全部新科目。',
-      '<b>选择题化</b>：全部客观题改为 4 选 1，文字输入只留给主观题。'
+      '<b>选择题化</b>：全部客观题改为 4 选 1，文字输入只留给主观题。',
+      '<b>冠军判定</b>：结算页按分数排序取冠军，不再取玩家原始顺序。'
     ] },
     { v: '3.2', date: '2026-11-18', items: [
       '<b>题库质量修复</b>：重建 260 余道新增题的干扰项——按答案同类配对，消除「问诗人给文章名」「问常识给动物名」「数字题配无关词」等跨类问题，并清除重复选项与自指项。',
