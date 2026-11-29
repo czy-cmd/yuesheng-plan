@@ -1,19 +1,27 @@
-/* 跃升计划 · 超级挑战 —— 交互逻辑 */
+/* 跃升计划 · 登 —— 交互逻辑 */
 (function () {
   'use strict';
   var BANK = window.QUESTION_BANK;
   var $ = function (id) { return document.getElementById(id); };
   var DIF = BANK.meta.difficulties;
   var KIND = BANK.meta.kinds;
-  var KIND_COLOR = { calc: '#4a8fe7', apply: '#8a74d8', lang: '#e0a23c', eng: '#37b58a', common: '#e27292' };
+  var KIND_COLOR = { calc: '#4a8fe7', apply: '#8a74d8', lang: '#e0a23c', eng: '#37b58a', common: '#e27292',
+    gov: '#d69a3c', law: '#9b6fc4', py: '#3f7fbf', c: '#5b7fbf', cpp: '#6a62c2', java: '#d2694f',
+    html: '#e07b3c', css: '#3f8fd2', js: '#d4b52c', bio: '#4ba55f', hist: '#a8794a', geo: '#3f9f9a',
+    pol: '#c9605e', phys: '#4d78c2', chem: '#7a63b8', psych: '#c46f9a', rescue: '#d4574f',
+    survive: '#63884c', oil: '#b66a3e', sketch: '#6f7b86', water: '#4c8fa8', music: '#8a6fc0', theory: '#a07c4c' };
   var SOLO_TOTAL = 20;
+  var ALL_SUBJECTS = {};
+  BANK.meta.subjects.forEach(function (n) { ALL_SUBJECTS[n] = true; });
   var DEFAULT = {
     diff: 2,
     battleRounds: 5,
     botLevel: 5,
     calculus: false,
+    calcMode: 'low',
+    subjective: false,
     expItems: {},
-    subjects: { '数学': true, '语文': true, '英语': true, '常识': true },
+    subjects: ALL_SUBJECTS,
     typeFx: true, anim: true, sound: false, speed: 26
   };
 
@@ -30,7 +38,7 @@
     { id: 'comfort', name: '安慰糖', cost: 2, color: '#e28f6d', ico: '糖', desc: '自己下一题答错也得半分。' },
     { id: 'slow', name: '干扰波', cost: 2, color: '#7a86a8', ico: '扰', desc: '选一名玩家，其答题时间减半。' },
     { id: 'revive', name: '复活币', cost: 5, color: '#c25b7e', ico: '复', desc: '自己下一题答错按半分计算。' },
-    { id: 'adrenaline', name: '肾上腺素', cost: 7, color: '#d43f4f', ico: '肾', desc: '选一名玩家，从「天」题库抽一题，在其下一次回合使用。', forceTarget: true },
+    { id: 'adrenaline', name: '肾上腺素', cost: 7, color: '#d43f4f', ico: '肾', desc: '选一名玩家，从 L20「封神」题库抽一题，在其下一次回合使用。', forceTarget: true },
     { id: 'gamble', name: '豪赌卡', cost: 1, color: '#b8862c', ico: '赌',
       desc: '10% 扣 500 分，50% +40 分，39% +100 分，1% +1000 分。这真的是一件好事吗？', exp: true },
     { id: 'freeze', name: '冰冻弹', cost: 5, color: '#69a9e8', ico: '冻', desc: '选一名玩家，其下一题限时 -8 秒。', exp: true },
@@ -44,6 +52,11 @@
       if (!s) return JSON.parse(JSON.stringify(DEFAULT));
       var out = JSON.parse(JSON.stringify(DEFAULT));
       for (var k in out) if (s[k] !== undefined) out[k] = s[k];
+      if (s.subjects && typeof s.subjects === 'object') {
+        BANK.meta.subjects.forEach(function (n) {
+          if (typeof s.subjects[n] === 'boolean') out.subjects[n] = s.subjects[n];
+        });
+      }
       return out;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
   }
@@ -51,6 +64,8 @@
   S.battleRounds = Math.max(1, Math.min(50, Math.floor(Number(S.battleRounds) || 5)));
   S.diff = Math.max(0, Math.min(DIF.length - 1, Math.floor(Number(S.diff) || 0)));
   S.botLevel = Math.max(1, Math.min(10, Math.floor(Number(S.botLevel) || 5)));
+  if (['low', 'mid', 'high'].indexOf(S.calcMode) < 0) S.calcMode = 'low';
+  S.calculus = !!S.calculus; S.subjective = !!S.subjective;
   if (!S.expItems || typeof S.expItems !== 'object') S.expItems = {};
   function saveSettings() { try { localStorage.setItem('ysjh_settings', JSON.stringify(S)); } catch (e) {} }
 
@@ -101,8 +116,18 @@
       .replace(/＋/g, '+').replace(/／/g, '/').replace(/（/g, '(').replace(/）/g, ')')
       .replace(/？?$/g, '').replace(/°/g, '度');
   }
+  function subjectGrade(q, val) {
+    var kws = q.kw || [];
+    if (!kws.length) return { ratio: 0, factor: 0, hit: 0, total: 0 };
+    var text = norm(val), hit = 0;
+    kws.forEach(function (k) { if (text.indexOf(norm(k)) >= 0) hit++; });
+    var ratio = hit / kws.length;
+    var factor = ratio <= 0.2 ? 0 : (ratio <= 0.7 ? 0.5 : 1);
+    return { ratio: ratio, factor: factor, hit: hit, total: kws.length };
+  }
   function isCorrect(q, val) {
     if (q.t === 'choice') return Number(val) === q.a;
+    if (q.t === 'subject') return subjectGrade(q, val).factor > 0;
     var a = norm(q.at), b = norm(val);
     if (a === b) return true;
     var na = parseFloat(a.replace(/^≈/, '')), nb = parseFloat(b.replace(/^≈/, ''));
@@ -163,8 +188,9 @@
       b.onclick = function () { S.diff = i; saveSettings(); renderSettings(); beep(760, .05); };
       seg.appendChild(b);
     });
-    $('difficultyHint').textContent = '当前：' + DIF[S.diff] + ' · 基础分 ' + BANK.meta.basePoints[S.diff] +
-      ' 分起，题目实际分值随机浮动；难度决定题目背景色。';
+    $('difficultyHint').textContent = '当前：L' + (S.diff + 1) + ' · ' + DIF[S.diff] + ' · ' +
+      (BANK.meta.levels[S.diff] ? BANK.meta.levels[S.diff].desc : '') + ' · 基础分 ' +
+      BANK.meta.basePoints[S.diff] + ' 分起。';
 
     var subj = $('subjectToggles'); subj.innerHTML = '';
     Object.keys(S.subjects).forEach(function (name) {
@@ -205,6 +231,22 @@
     };
     var swCal = $('swCalculus'); swCal.classList.toggle('on', !!S.calculus);
     swCal.onclick = function () { S.calculus = !S.calculus; saveSettings(); renderSettings(); };
+    var calcSeg = $('calcModeSeg'); calcSeg.innerHTML = '';
+    calcSeg.classList.toggle('hidden', !S.calculus);
+    var calcModes = [['low', '少 · 100'], ['mid', '中等 · 500'], ['high', '高 · 1000']];
+    calcModes.forEach(function (m) {
+      var b = document.createElement('button');
+      b.textContent = m[1]; b.className = S.calcMode === m[0] ? 'on' : '';
+      b.disabled = !S.calculus;
+      b.title = S.calculus ? '' : '先开启微积分题目';
+      b.onclick = function () {
+        if (!S.calculus) { toast('先开启微积分题目'); return; }
+        S.calcMode = m[0]; saveSettings(); renderSettings();
+      };
+      calcSeg.appendChild(b);
+    });
+    var swSub = $('swSubjective'); swSub.classList.toggle('on', !!S.subjective);
+    swSub.onclick = function () { S.subjective = !S.subjective; saveSettings(); renderSettings(); };
     var expBox = $('expItemToggles'); expBox.innerHTML = '';
     ITEMS.filter(function (it) { return it.exp; }).forEach(function (it) {
       var b = document.createElement('button');
@@ -310,11 +352,16 @@
   /* ---------- 题库抽取 ---------- */
   var poolCache = {};
   function pool(diff) {
-    var key = diff + '|' + (S.calculus ? 'c' : 'n') + '|' +
+    var calcLimit = S.calculus ? (BANK.meta.calculusModes[S.calcMode] || 100) : 0;
+    var key = diff + '|' + (S.calculus ? S.calcMode : 'n') + '|' + (S.subjective ? 's' : 'n') + '|' +
       Object.keys(S.subjects).filter(function (k) { return S.subjects[k]; }).join(',');
     if (!poolCache[key]) {
       poolCache[key] = BANK.questions.filter(function (q) {
-        return q.d === diff && S.subjects[q.s] && (S.calculus || q.g !== 'calculus');
+        if (q.d !== diff || !S.subjects[q.s]) return false;
+        if (q.g === 'calculus') return S.calculus && (q.crank || 99999) <= calcLimit;
+        if (S.calculus) return false;
+        if (q.t === 'subject') return !!S.subjective;
+        return true;
       });
     }
     return poolCache[key];
@@ -342,7 +389,7 @@
     }
     if (cur && cur.adrenaline) {
       var forced = cur.adrenaline; cur.adrenaline = null;
-      toast(cur.name + ' 触发肾上腺素：天级难题！');
+      toast(cur.name + ' 触发肾上腺素：L20 封神难题！');
       return forced;
     }
     if (forcedNextDiff >= 0) {
@@ -474,8 +521,10 @@
       ? ('第 ' + G.round + ' / ' + S.battleRounds + ' 轮 · 第 ' + (G.turn + 1) + ' / ' + G.players.length + ' 位')
       : ('第 ' + (G.count + 1) + ' / ' + SOLO_TOTAL + ' 题');
 
-    var opts = $('options'), blank = $('blankWrap');
-    opts.innerHTML = ''; blank.classList.toggle('hidden', q.t !== 'blank');
+    var opts = $('options'), blank = $('blankWrap'), subjectWrap = $('subjectWrap');
+    opts.innerHTML = '';
+    blank.classList.toggle('hidden', q.t !== 'blank');
+    subjectWrap.classList.toggle('hidden', q.t !== 'subject');
     if (q.t === 'choice') {
       var letters = ['A', 'B', 'C', 'D'];
       q.o.forEach(function (text, i) {
@@ -493,6 +542,11 @@
         G.fx.seeThrough = false;
         toast('透视眼镜：已移除一个错误选项');
       }
+    } else if (q.t === 'subject') {
+      var ta = $('subjectInput'); ta.value = '';
+      $('subjectGoal').textContent = '请写出至少 2 个关键词；命中 20%~70% 得半分，70% 以上满分';
+      $('subjectCount').textContent = '0 字';
+      setTimeout(function () { if (!G.battle) ta.focus(); }, 60);
     } else {
       var inp = $('blankInput');
       inp.value = ''; inp.placeholder = q.k === 'eng' ? '输入英文答案，回车提交' : '输入答案，回车提交';
@@ -541,15 +595,19 @@
     var q = G.current;
     if (q.t === 'choice' && val === null && !timeout) { toast('先选择一个答案'); return; }
     if (q.t === 'blank' && !timeout && !String(val).trim()) { toast('先输入答案'); return; }
+    if (q.t === 'subject' && !timeout && !String(val).trim()) { toast('先写一段文字再提交'); return; }
     G.locked = true; stopTimer(); clearTimeout(G.botTimer); G.count++;
     $('shopMask').classList.add('hidden');
-    var ok = timeout ? false : isCorrect(q, val);
+    var grade = (q.t === 'subject' && !timeout) ? subjectGrade(q, val) : null;
+    var ok = timeout ? false : (grade ? grade.factor > 0 : isCorrect(q, val));
+    var factor = grade ? grade.factor : (ok ? 1 : 0);
     var p = G.players[G.turn], gained = 0;
 
     if (G.battle) {
       // 对战加分统一随机（1~10 分），与题目难度无关
       if (ok) {
         gained = 1 + Math.floor(Math.random() * 10);
+        if (grade) gained = Math.max(1, Math.round(gained * grade.factor));
         if (p.double) { gained *= 2; p.double = false; toast(p.name + ' 的双倍卡生效'); }
         if (p.bomb) { gained = 0; p.bomb = false; toast(p.name + ' 被炸弹影响，答对不得分'); }
         p.score += gained;
@@ -563,8 +621,10 @@
         gained = 1 + Math.floor(Math.random() * 5); p.score += gained; p.comfort = false;
       }
     } else {
-      if (ok) { G.score += q.p; G.correct++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak); }
-      else G.streak = 0;
+      if (ok) {
+        gained = grade ? Math.round(q.p * grade.factor * 10) / 10 : q.p;
+        G.score += gained; G.correct++; G.streak++; G.bestStreak = Math.max(G.bestStreak, G.streak);
+      } else G.streak = 0;
     }
 
     // 选项状态
@@ -576,6 +636,10 @@
 
     var head = ok ? '回答正确！' : (timeout ? '时间到！' : '答错了。');
     var ans = '正确答案：' + q.at;
+    if (grade) {
+      head = grade.factor === 1 ? '回答正确！' : (grade.factor === 0.5 ? '部分正确（半分）' : '关键词命中不足。');
+      ans = '命中 ' + grade.hit + ' / ' + grade.total + ' 个关键词（' + Math.round(grade.ratio * 100) + '%）\n参考答案：' + q.at;
+    }
     var msg, cls;
     if (G.battle) {
       msg = p.name + ' + ' + gained + ' 分\n' + (ok ? '答对了，漂亮！' : ans);
@@ -588,9 +652,10 @@
     beep(ok ? 1180 : 260, ok ? .12 : .16);
     renderHud();
     // v3.1 人机作答填空题：展示人机填写的具体内容、对错与正确答案
-    if (p.bot && q.t === 'blank') {
+    if (p.bot && (q.t === 'blank' || q.t === 'subject')) {
       var botAnswer = val === null || val === undefined ? '' : String(val);
-      $('blankInput').value = botAnswer;
+      if (q.t === 'subject') $('subjectInput').value = botAnswer;
+      else $('blankInput').value = botAnswer;
       var botHead = ok ? '回答正确！' : (timeout ? '时间到！' : '答错了。');
       var botMsg = '🤖 ' + p.name + ' 作答：' + botAnswer + '\n' + botHead +
         (ok ? ' +' + gained + ' 分' : '\n' + ans);
@@ -601,10 +666,14 @@
   }
   function skipQuestion() {
     if (G.locked || !G.current) return;
-    $('blankInput').value = '';
+    $('blankInput').value = ''; $('subjectInput').value = '';
     submitAnswer(null, true);
   }
   $('btnSubmit').onclick = function () { submitAnswer($('blankInput').value, false); };
+  $('btnSubjectSubmit').onclick = function () { submitAnswer($('subjectInput').value, false); };
+  $('subjectInput').addEventListener('input', function () {
+    $('subjectCount').textContent = this.value.length + ' 字';
+  });
   $('btnSkip').onclick = skipQuestion;
 
   /* ---------- HUD / 排名 / 结算 ---------- */
@@ -643,7 +712,7 @@
       $('playerItems').classList.remove('hidden');
       $('playerItems').innerHTML = '<b>' + escapeHtml(cur.name) + ' 的道具</b>' +
         '<div class="rank-items">' + (itemBadges(cur) || '<span class="empty">暂无道具</span>') + '</div>' +
-        (cur.adrenaline ? '<div class="rank-items"><span class="item-chip hot">肾上腺素 · 天</span></div>' : '');
+        (cur.adrenaline ? '<div class="rank-items"><span class="item-chip hot">肾上腺素 · L20 封神</span></div>' : '');
       $('btnShop').classList.toggle('hidden', !!cur.bot);
     } else {
       var rate = G.count ? Math.round(G.correct / G.count * 100) : 0;
@@ -832,15 +901,15 @@
     G.fx.seeThrough = false;
   }
 
-  /* ---------- 肾上腺素：天级题库选题 ---------- */
+  /* ---------- 肾上腺素：L20 题库选题 ---------- */
   var pendingAdren = null;
   function openAdrenPick(target, cost) {
-    var p = pool(7);
+    var p = pool(DIF.length - 1);
     if (!p.length) {
       G.players[G.turn].score += cost;
       pendingAdren = null;
       renderHud(); renderShop();
-      toast('「天」题库当前筛选下没有可用题，已退款');
+      toast('L20 题库当前筛选下没有可用题，已退款');
       return;
     }
     // 随机取最多 6 道不重复题
@@ -873,7 +942,7 @@
     pendingAdren = null;
     $('adrenMask').classList.add('hidden');
     renderHud(); renderShop();
-    toast('已锁定天级题给 ' + target.name + '，下一回合使用');
+    toast('已锁定 L20 题给 ' + target.name + '，下一回合使用');
     beep(1020, .06);
   }
   function closeAdren() {
@@ -1213,6 +1282,13 @@
 
   /* ---------- 更新日志 ---------- */
   var CHANGELOG = [
+    { v: '4.0 snapshot 8', date: '2026-11-29', items: [
+      '<b>全新命名</b>：标题与开场 logo 改为「跃升计划 · 登」，不再出现旧副标题。',
+      '<b>20 级难度</b>：按 L1~L20 重新定义难度；旧 15,595 题按内容复杂度重新分级。',
+      '<b>题库扩充</b>：新增考公、法考、7 类编程、生物、历史、地理、政治、物理、化学、心理、体育自救、野外生存、3 类美术、音乐常识、乐理；每类 300 道客观题 + 50 道主观题，全部可在设置中开关。',
+      '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
+      '<b>微积分三档</b>：开启后可选少 100 / 中等 500 / 高 1000；开启时仅出微积分题，难度、题数与科目开关照常生效。'
+    ] },
     { v: '3.2', date: '2026-11-18', items: [
       '<b>题库质量修复</b>：重建 260 余道新增题的干扰项——按答案同类配对，消除「问诗人给文章名」「问常识给动物名」「数字题配无关词」等跨类问题，并清除重复选项与自指项。',
       '<b>开发者模式暂停</b>：打开开发者面板时暂停倒计时，关闭后按剩余时间恢复；返回主页 / 开商店 / 嘲讽时不误恢复。'
@@ -1224,7 +1300,7 @@
     { v: '3.0', date: '2026-11-17', items: [
       '<b>人机对战</b>：实验性玩法支持 1~6 人，逐人选择玩家/人机与难度，人机强度 1~10 级。',
       '<b>嘲讽系统</b>：实体按钮/W 键，9 句随机回应，被嘲讽者下一题难度降低。',
-      '<b>肾上腺素</b>：定向购买后从「天」题库选一道题锁定给目标。',
+      '<b>肾上腺素</b>：定向购买后从 L20「封神」题库选一道题锁定给目标。',
       '<b>开发者模式</b>：密码解锁，分数/题目/回合/机器人/系统五大调试面板；M 键查看当前参数。',
       '<b>豪赌卡</b>：1 分博 1000 分，负分者本局禁锢出局。',
       '难度扩为 8 档（新增「幼儿」），题库 14,494 道；新增微积分开关与 4 个实验道具。'
@@ -1301,6 +1377,7 @@
       if (skipType()) return;
       if (G.locked) { if (G.mode === 'battle') advanceTurnForce(); return; }
       if (G.current && G.current.t === 'blank') submitAnswer($('blankInput').value, false);
+      if (G.current && G.current.t === 'subject') submitAnswer($('subjectInput').value, false);
       return;
     }
     if (!G.locked && G.current && G.current.t === 'choice' && /^[1-4]$/.test(e.key)) {
@@ -1319,11 +1396,16 @@
   $('blankInput').addEventListener('keyup', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); submitAnswer(this.value, false); }
   });
+  $('subjectInput').addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitAnswer(this.value, false); }
+  });
 
   /* ---------- 主页四个工具 ---------- */
   function comma(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-  $('heroMeta').textContent = comma(BANK.meta.total) + ' 道题目 · ' + DIF.length +
-    ' 档难度 · ' + Object.keys(KIND).length + ' 类题型 · 单人 / 多人 / 人机对战';
+  $('heroMeta').textContent = comma(BANK.meta.total) + ' 道题目 · ' + BANK.meta.subjects.length +
+    ' 类科目 · L1~L' + DIF.length + ' 难度 · ' + Object.keys(KIND).length +
+    ' 类题型 · 单人 / 多人 / 人机对战';
 
   // 1. 随机抽题
   var randDiff = S.diff;
