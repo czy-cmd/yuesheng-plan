@@ -52,11 +52,14 @@
       if (!s) return JSON.parse(JSON.stringify(DEFAULT));
       var out = JSON.parse(JSON.stringify(DEFAULT));
       for (var k in out) if (s[k] !== undefined) out[k] = s[k];
+      var subj = {};
+      BANK.meta.subjects.forEach(function (n) { subj[n] = true; });
       if (s.subjects && typeof s.subjects === 'object') {
         BANK.meta.subjects.forEach(function (n) {
-          if (typeof s.subjects[n] === 'boolean') out.subjects[n] = s.subjects[n];
+          if (typeof s.subjects[n] === 'boolean') subj[n] = s.subjects[n];
         });
       }
+      out.subjects = subj;
       return out;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
   }
@@ -180,6 +183,7 @@
   setTimeout(enterApp, 3600);
 
   /* ---------- 设置 ---------- */
+  var poolCache = {};
   function renderSettings() {
     var seg = $('difficultySeg'); seg.innerHTML = '';
     DIF.forEach(function (name, i) {
@@ -192,17 +196,7 @@
       (BANK.meta.levels[S.diff] ? BANK.meta.levels[S.diff].desc : '') + ' · 基础分 ' +
       BANK.meta.basePoints[S.diff] + ' 分起。';
 
-    var subj = $('subjectToggles'); subj.innerHTML = '';
-    Object.keys(S.subjects).forEach(function (name) {
-      var b = document.createElement('button');
-      b.textContent = name; b.className = S.subjects[name] ? 'on' : '';
-      b.onclick = function () {
-        var enabled = Object.keys(S.subjects).filter(function (k) { return S.subjects[k]; });
-        if (S.subjects[name] && enabled.length === 1) { toast('至少保留一个科目'); return; }
-        S.subjects[name] = !S.subjects[name]; saveSettings(); renderSettings();
-      };
-      subj.appendChild(b);
-    });
+    renderSubjectToggles();
 
     var rounds = $('inpBattleRounds');
     rounds.value = S.battleRounds;
@@ -257,6 +251,43 @@
       expBox.appendChild(b);
     });
   }
+  function renderSubjectToggles() {
+    var subj = $('subjectToggles'); subj.innerHTML = '';
+    BANK.meta.subjects.forEach(function (name) {
+      var b = document.createElement('button');
+      b.textContent = name; b.className = S.subjects[name] ? 'on' : '';
+      b.onclick = function () {
+        var enabled = BANK.meta.subjects.filter(function (k) { return S.subjects[k]; });
+        if (S.subjects[name] && enabled.length === 1) { toast('至少保留一个科目'); return; }
+        S.subjects[name] = !S.subjects[name]; saveSettings(); renderSubjectToggles(); renderSettings();
+        poolCache = {};
+      };
+      subj.appendChild(b);
+    });
+    var on = BANK.meta.subjects.filter(function (k) { return S.subjects[k]; }).length;
+    $('subjectOnCount').textContent = on + ' / ' + BANK.meta.subjects.length + ' 开启';
+  }
+  function toggleSubjectMask(force) {
+    var mask = $('subjectMask');
+    var open = typeof force === 'boolean' ? force : mask.classList.contains('hidden');
+    if (open) { renderSubjectToggles(); mask.classList.remove('hidden'); }
+    else mask.classList.add('hidden');
+  }
+  $('btnSubjectMask').onclick = function () { toggleSubjectMask(true); };
+  $('btnCloseSubjectMask').onclick = function () { toggleSubjectMask(false); };
+  $('subjectMask').addEventListener('click', function (e) { if (e.target === this) toggleSubjectMask(false); });
+  $('btnSubjectAll').onclick = function () {
+    BANK.meta.subjects.forEach(function (n) { S.subjects[n] = true; });
+    saveSettings(); poolCache = {}; renderSubjectToggles(); renderSettings(); toast('已开启全部科目');
+  };
+  $('btnSubjectOld').onclick = function () {
+    BANK.meta.subjects.forEach(function (n) { S.subjects[n] = OLD_SUBJECTS.indexOf(n) >= 0; });
+    saveSettings(); poolCache = {}; renderSubjectToggles(); renderSettings(); toast('已切换为旧 4 科');
+  };
+  $('btnSubjectNew').onclick = function () {
+    BANK.meta.subjects.forEach(function (n) { S.subjects[n] = OLD_SUBJECTS.indexOf(n) < 0; });
+    saveSettings(); poolCache = {}; renderSubjectToggles(); renderSettings(); toast('已切换为新 23 类');
+  };
   function applyAnim() { document.body.classList.toggle('no-anim', !S.anim); }
   $('btnSettings').onclick = function () { renderSettings(); show('screen-settings'); };
   document.querySelectorAll('[data-close]').forEach(function (b) {
@@ -352,7 +383,6 @@
   };
 
   /* ---------- 题库抽取 ---------- */
-  var poolCache = {};
   function pool(diff) {
     var calcLimit = S.calculus ? (BANK.meta.calculusModes[S.calcMode] || 100) : 0;
     var key = diff + '|' + (S.calculus ? S.calcMode : 'n') + '|' + (S.subjective ? 's' : 'n') + '|' +
@@ -1284,12 +1314,13 @@
 
   /* ---------- 更新日志 ---------- */
   var CHANGELOG = [
-    { v: '4.0 snapshot 10', date: '2026-11-29', items: [
+    { v: '4.0 snapshot 11', date: '2026-11-29', items: [
       '<b>全新命名</b>：标题与开场 logo 改为「跃升计划 · 登」，不再出现旧副标题。',
       '<b>20 级难度</b>：按 L1~L20 重新定义难度；旧 15,595 题按内容复杂度重新分级。',
       '<b>题库扩充</b>：新增考公、法考、7 类编程、生物、历史、地理、政治、物理、化学、心理、体育自救、野外生存、3 类美术、音乐常识、乐理；每类 300 道客观题 + 50 道主观题，全部可在设置中开关。',
       '<b>主观题</b>：实验性玩法，按关键词命中比例给分——20% 以下不给，20%~70% 半分，70% 以上满分。',
       '<b>回合限时</b>：7 档选项——10 秒 · 极限挑战 / 20 秒 · 你挺nb啊 / 30 秒 · 这个是正常人 / 40 秒 · 也不是不行 / 50 秒 · 最高级差不多 / 60 秒 · 虚 / 100 秒 · ？。',
+      '<b>科目开关</b>：改为独立弹窗，打开时补全 27 类，旧设置也能看到全部新科目。',
       '<b>微积分选项</b>：开启后可选少 100 / 中等 500 / 高 1000 / 仅微积分；全部只抽微积分题，难度、题数与科目开关照常生效。'
     ] },
     { v: '3.2', date: '2026-11-18', items: [
@@ -1367,6 +1398,7 @@
       if (!$('devMask').classList.contains('hidden')) toggleDev(false);
       if (!$('paramMask').classList.contains('hidden')) toggleParam(false);
       if (!$('logMask').classList.contains('hidden')) toggleLog(false);
+      if (!$('subjectMask').classList.contains('hidden')) toggleSubjectMask(false);
       if (!$('adrenMask').classList.contains('hidden')) closeAdren();
       if (!$('tauntMask').classList.contains('hidden')) closeTaunt();
       return;

@@ -129,6 +129,8 @@ button,input{font-family:inherit}
 .subject-toggles button{border:1px solid var(--line);background:#fff;border-radius:12px;padding:14px 8px;
   cursor:pointer;font-weight:700;color:#a5b0b9;transition:all var(--fast)}
 .subject-toggles button.on{color:var(--green2);background:#edf9f3;border-color:#9bdcbf}
+.subjects.card{width:min(900px,94vw);max-height:86vh;overflow:auto;padding:24px}
+.subject-presets{justify-content:flex-end;margin-top:16px}
 .number-row{display:flex;align-items:center;gap:12px}
 .number-row input{width:110px;border:1px solid var(--line);border-radius:11px;padding:10px 12px;
   font-size:14px;outline:none;background:#fff}
