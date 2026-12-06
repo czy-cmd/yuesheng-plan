@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>跃升计划 5.0</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="light">
+
+<div id="intro" class="intro">
+  <div class="intro-sky"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="intro-ring"></div>
+  <svg class="intro-logo logo-deng" viewBox="0 0 620 190" aria-label="跃升计划">
+    <defs>
+      <linearGradient id="riseGold" x1="0" y1="1" x2="1" y2="0">
+        <stop offset="0" stop-color="#2fa37d"/><stop offset="1" stop-color="#d4a72c"/>
+      </linearGradient>
+    </defs>
+    <text class="logo-deng-main" x="310" y="112" text-anchor="middle">跃升计划</text>
+  </svg>
+  <div class="intro-sub">YUESHENG · DENG 5.0 · 每一次作答，都在向上</div>
+  <div class="intro-tip" id="introTip">点击任意处进入</div>
+</div>
+
+<div id="bootError" class="boot-error hidden">
+  <div class="boot-error-card">
+    <h2>题库没有加载成功</h2>
+    <p id="bootErrorMsg">可能是网络中断或浏览器内存不足。请重新加载页面再试。</p>
+    <button class="btn primary" id="bootRetry">重新加载</button>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">跃</span><span>跃升计划</span><small>5.0</small></div>
+    <div class="top-stats hidden" id="topStats">
+      <div class="stat"><span>模式</span><b id="hudMode">单人</b></div>
+      <div class="stat"><span>得分</span><b id="hudScore">0</b></div>
+      <div class="stat"><span>连对</span><b id="hudStreak">0</b></div>
+    </div>
+    <div class="top-actions">
+      <span class="dev-badge hidden" id="devBadge">DEV</span>
+      <button class="icon-btn" id="btnChangelog" title="更新日志">更新</button>
+      <button class="icon-btn" id="btnSettings" title="设置">设置</button>
+      <button class="icon-btn ghost" id="btnHome" title="返回主菜单">主页</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <!-- 主菜单 -->
+    <section id="screen-menu" class="screen active">
+      <div class="hero card enter">
+        <div class="hero-badge">跃 · 升 · 之 · 路</div>
+        <h1>把每一道题<br><em>变成向上的台阶</em></h1>
+        <p id="heroMeta">题目加载中…</p>
+        <div class="hero-buttons">
+          <button class="btn primary" id="btnSolo">开始游戏 <span>→</span></button>
+          <button class="btn" id="btnBigQ">大题 · 三选一</button>
+        </div>
+      </div>
+
+      <div class="feature-grid">
+        <button class="feature enter d1" id="featUrl"><span class="feature-ico i1">URL</span><b>URL</b><small>POST 抓取正文，另存为 TXT</small></button>
+        <button class="feature enter d2" id="featAbout"><span class="feature-ico i2">关</span><b>关于</b><small>版本、题库来源与项目说明</small></button>
+        <button class="feature enter d3" id="featPolicy"><span class="feature-ico i3">策</span><b>政策</b><small>隐私 · 协议 · 使用 · 免责</small></button>
+        <button class="feature enter d4" id="featIQ2"><span class="feature-ico i4">IQ</span><b>IQ测试</b><small>20 道英文题，全屏完成</small></button>
+      </div>
+    </section>
+
+    <!-- 开始游戏：模式选择 -->
+    <section id="screen-mode" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>选择游戏模式</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="mode-grid">
+          <button class="mode-card" id="modeSolo"><b>单人对战</b><small>按自己的难度连续答 20 题，刷新最高连对</small></button>
+          <button class="mode-card" id="modeMulti"><b>多人对战</b><small>2~4 人轮流答题，道具与排名同场竞技</small></button>
+          <button class="mode-card" id="modeBot"><b>人机对战</b><small>1~6 人混战，逐人选择玩家或人机与强度</small></button>
+          <button class="mode-card accent" id="modeCalc"><b>仅微积分</b><small>只出微积分题，无科目与档位限制，点开即玩</small></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="screen-settings" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>设置</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="setting-block">
+          <label>题目难度</label>
+          <div class="seg" id="difficultySeg"></div>
+          <p class="hint" id="difficultyHint"></p>
+        </div>
+        <div class="setting-block">
+          <label>科目开关 <small>（点击打开独立窗口；关闭的科目不会出现）</small></label>
+          <button class="btn wide" id="btnSubjectMask">打开科目开关</button>
+        </div>
+        <div class="setting-block">
+          <label>多人对战题目数量 <small>（每人答题数，1~50）</small></label>
+          <div class="number-row">
+            <input type="number" id="inpBattleRounds" min="1" max="50" step="1" value="5">
+            <span>题 / 人</span>
+          </div>
+        </div>
+        <div class="setting-block">
+          <label>人机强度 <small>（1~10 级，越高越聪明）</small></label>
+          <div class="range-row"><span>强度</span><input type="range" id="rgBot" min="1" max="10" step="1" value="5"><b id="lbBot">5 级</b></div>
+        </div>
+        <div class="setting-block">
+          <label>题库玩法</label>
+          <div class="switch-row">
+            <span>微积分题目</span><button class="switch" id="swCalculus" data-on="0"></button>
+          </div>
+          <p class="hint">开启后只出微积分题；难度、题数与科目开关照常生效。</p>
+          <div class="seg" id="calcModeSeg"></div>
+          <div class="switch-row">
+            <span>主观题</span><button class="switch" id="swSubjective" data-on="0"></button>
+          </div>
+          <p class="hint">主观题需写一段文字，按关键词命中比例判分：0~20% 不给分，20%~70% 半分，70% 以上满分。</p>
+          <div class="subject-toggles" id="expItemToggles"></div>
+          <p class="hint">点选要启用的实验道具，商店随即显示。</p>
+        </div>
+        <div class="setting-block">
+          <label>体验</label>
+          <div class="switch-row"><span>打字机效果</span><button class="switch" id="swType" data-on="1"></button></div>
+          <div class="switch-row"><span>界面动画</span><button class="switch" id="swAnim" data-on="1"></button></div>
+          <div class="switch-row"><span>按键音效</span><button class="switch" id="swSound" data-on="0"></button></div>
+          <div class="range-row"><span>打字速度</span><input type="range" id="rgSpeed" min="8" max="80" step="2" value="26"><b id="lbSpeed">26ms</b></div>
+        </div>
+        <div class="setting-foot">设置自动保存在本机浏览器。</div>
+      </div>
+    </section>
+
+    <!-- 对战Setup -->
+    <section id="screen-battle-setup" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2 id="setupTitle">多方对战 · 房间设置</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="setting-block">
+          <label>对战人数 <small id="countLabel">（2~4 人）</small></label>
+          <div class="seg" id="playerCountSeg"></div>
+        </div>
+        <div class="setting-block">
+          <label>玩家代号 <small>（人机对战可逐人选择 玩家 / 人机 与难度）</small></label>
+          <div class="player-inputs" id="playerInputs"></div>
+        </div>
+        <div class="setting-block">
+          <label>回合限时</label>
+          <div class="seg" id="timerSeg"></div>
+        </div>
+        <p class="hint" id="battleRoundHint"></p>
+        <button class="btn primary wide" id="btnBattleStart">创建对战房间</button>
+      </div>
+    </section>
+
+    <!-- 答题 -->
+    <section id="screen-game" class="screen">
+      <div class="game-layout">
+        <div class="question-card card" id="questionCard">
+          <div class="q-meta">
+            <span class="tag kind" id="tagKind">计算演算</span>
+            <span class="tag diff" id="tagDiff">正常</span>
+            <span class="tag subj" id="tagSubj">数学</span>
+            <span class="tag pts" id="tagPts">+3 分</span>
+            <span class="q-index" id="qIndex">第 1 题</span>
+          </div>
+          <div class="turn-strip hidden" id="turnStrip">
+            <span id="turnName">玩家1</span> 的回合
+            <span class="timer" id="timerText">30s</span>
+          </div>
+          <div class="q-text" id="qText">题目加载中…</div>
+
+          <div class="options" id="options"></div>
+          <div class="blank-wrap hidden" id="blankWrap">
+            <input id="blankInput" type="text" autocomplete="off" spellcheck="false"
+                   placeholder="输入答案，回车提交">
+            <button class="btn primary" id="btnSubmit">提交</button>
+          </div>
+          <div class="subject-wrap hidden" id="subjectWrap">
+            <div class="subject-head"><b>主观作答</b><span id="subjectCount">0 字</span></div>
+            <textarea id="subjectInput" rows="4" placeholder="写一段文字作答；Ctrl / ⌘ + 回车提交"></textarea>
+            <div class="subject-foot"><span id="subjectGoal">请写出至少 2 个关键词</span><button class="btn primary" id="btnSubjectSubmit">提交</button></div>
+          </div>
+          <div class="q-actions">
+            <button class="btn small ghost" id="btnSkip">跳过本题</button>
+            <button class="btn small ghost hidden" id="btnShop">商店 <kbd>Q</kbd></button>
+            <button class="btn small ghost hidden" id="btnTaunt">嘲讽 <kbd>W</kbd></button>
+            <span class="q-tip" id="qTip">回车提交 · 主观题 Ctrl/⌘+回车 · 点击打字内容可跳过动画 · W 嘲讽 · M 键展示当前参数</span>
+          </div>
+          <div class="feedback hidden" id="feedback"></div>
+        </div>
+        <aside class="side card" id="sidePanel">
+          <h3 id="sideTitle">本局数据</h3>
+          <div id="soloStats" class="stat-list"></div>
+          <div id="rankList" class="rank-list hidden"></div>
+          <div id="playerItems" class="player-items hidden"></div>
+          <div class="side-foot" id="sideFoot">题目来自本地题库，离线可用。</div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 结算 -->
+    <section id="screen-result" class="screen">
+      <div class="panel card enter">
+        <div class="result-title" id="resultTitle">挑战结束</div>
+        <div class="result-score" id="resultScore">0</div>
+        <div class="result-sub" id="resultSub"></div>
+        <div id="resultRank" class="result-rank"></div>
+        <div class="hero-buttons">
+          <button class="btn primary" id="btnAgain">再来一局</button>
+          <button class="btn" data-close="screen-menu">返回主页</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 大题：三选一 -->
+    <section id="screen-bigq-pick" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>大题 · 三选一</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <p class="hint">选一科进入。没有时间限制，也没有难度限制，做完为止。</p>
+        <div class="bigq-grid" id="bigqGrid"></div>
+      </div>
+    </section>
+
+    <!-- 大题：答题 -->
+    <section id="screen-bigq-quiz" class="screen">
+      <div class="panel card enter bigq-panel">
+        <div class="panel-head">
+          <h2 id="bigqTitle">大题</h2>
+          <div class="bigq-head-right"><span class="tag" id="bigqProgress">1 / 3</span><button class="btn small" data-close="screen-menu">退出</button></div>
+        </div>
+        <div class="bigq-img-wrap"><img id="bigqImg" alt="题目"></div>
+        <div class="bigq-question" id="bigqQuestion"></div>
+        <div class="options" id="bigqOpts"></div>
+        <div class="feedback hidden" id="bigqFeedback"></div>
+        <div class="q-actions"><button class="btn primary" id="bigqNext" disabled>下一题</button></div>
+      </div>
+    </section>
+
+    <!-- URL 工具 -->
+    <section id="screen-url" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>URL</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="setting-block">
+          <label>目标网址</label>
+          <input id="urlInput" class="text-input" type="url" placeholder="https://example.com/api" autocomplete="off">
+          <label style="margin-top:14px">POST 数据 <small>（可选，默认发送空请求体）</small></label>
+          <textarea id="urlBody" class="text-area" rows="3" placeholder="key=value&amp;key2=value2"></textarea>
+          <div class="url-actions">
+            <button class="btn primary" id="urlSend">发送 POST 请求</button>
+            <button class="btn" id="urlSave" disabled>下载 TXT</button>
+          </div>
+          <p class="hint">浏览器会直接向目标网址发起 POST。若目标站未允许跨域（CORS），浏览器会拒绝读取返回内容；这是浏览器安全限制，不是本站故障。</p>
+        </div>
+        <div class="url-status" id="urlStatus"></div>
+        <pre class="url-preview" id="urlPreview"></pre>
+      </div>
+    </section>
+
+    <!-- 关于 -->
+    <section id="screen-about" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>关于</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="about-body">
+          <p><b>跃升计划 5.0</b> 是一个完全离线的本地题库答题站：打开网页即可玩，不需要账号，不上传数据。</p>
+          <h3>版本</h3>
+          <p>5.0 · 2026-12-06。题库 32,587 道，L1~L5 五档难度，单人 / 多人 / 人机 / 仅微积分四种模式。</p>
+          <h3>5.0 新增</h3>
+          <ul>
+            <li>修复生成式应用题中的量词、非食物“吃了”、矛盾题干与零值题。</li>
+            <li>启动容错：题库加载失败不再卡在 logo，可直接重试。</li>
+            <li>状态栏只在答题时显示；“仅微积分”单独成模式。</li>
+            <li>大题：数学压轴 / 英语阅读 / 语文阅读，三选一，无时间与难度限制。</li>
+            <li>URL 工具、关于、政策、IQ测试四个入口。</li>
+          </ul>
+          <h3>题库与题图</h3>
+          <p>题库由本地数据生成并校对；大题题图整理自公开考试真题，版权归原作者及来源方所有。若权利人认为使用不当，请通过仓库 Issues 联系删除。</p>
+          <h3>技术</h3>
+          <p>纯静态 HTML / CSS / JavaScript，托管于 GitHub Pages；设置与记录保存在浏览器 localStorage。</p>
+          <h3>链接</h3>
+          <p><a href="https://github.com/czy-cmd/yuesheng-plan" target="_blank" rel="noopener">github.com/czy-cmd/yuesheng-plan</a></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 政策 -->
+    <section id="screen-policy" class="screen">
+      <div class="panel card enter">
+        <div class="panel-head"><h2>政策</h2><button class="btn small" data-close="screen-menu">返回</button></div>
+        <div class="policy-meta" id="policyMeta"></div>
+        <div class="policy-grid" id="policyList"></div>
+        <div class="policy-doc hidden" id="policyDoc">
+          <div class="panel-head"><h2 id="policyDocTitle"></h2><button class="btn small" id="btnPolicyBack">返回列表</button></div>
+          <div class="policy-doc-body" id="policyDocBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- IQ 测试入口 -->
+    <section id="screen-iq" class="screen">
+      <div class="panel card enter iq-welcome">
+        <h1>IQ test</h1>
+        <p class="iq-sub">本IQ测试对标国际，进入后所有提示均为EN，一旦开始，除关闭网页外只有做完才能退出</p>
+        <button class="btn primary" id="iqStartBtn">开始测试</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- IQ 全屏测试 -->
+<div id="iqStage" class="iq-stage hidden">
+  <div class="iq-sheet">
+    <div class="iq-head"><span>IQ TEST</span><b id="iqProgress">1 / 20</b></div>
+    <div class="iq-q" id="iqQuestion"></div>
+    <div class="iq-opts" id="iqOptions"></div>
+    <div class="iq-foot" id="iqFoot">Select an answer to continue.</div>
+  </div>
+</div>
+
+<!-- 商店 -->
+<div id="devMask" class="mask hidden">
+    <div class="dev card">
+      <div class="shop-head"><h2>开发者模式</h2><div>v5.0</div><button class="icon-btn" id="btnCloseDev">关闭</button></div>
+      <p class="shop-tip">按 O 打开 / 关闭。开发者专用，需密码解锁；密码请自行保管。解锁后可调试分数、题目、回合与机器人。</p>
+      <div id="devBody"></div>
+      <div class="dev-foot">按 Esc 也可关闭 · 本功能仅影响当前对局</div>
+    </div>
+</div>
+
+<div id="tauntMask" class="mask hidden">
+  <div class="taunt card">
+    <div class="shop-head"><h2>嘲讽</h2><div>按 W</div><button class="icon-btn" id="btnCloseTaunt">关闭</button></div>
+    <p class="shop-tip">选一名对象说句话。被嘲讽者轮到答题时，题目难度降低。</p>
+    <div class="setting-block"><label>选择对象</label><div class="seg" id="tauntTargets"></div></div>
+    <div class="setting-block">
+      <label>嘲讽台词 <small>（可直接编辑）</small></label>
+      <div class="taunt-phrases" id="tauntPhrases"></div>
+      <input id="tauntInput" type="text" maxlength="40" placeholder="输入一句嘲讽的话">
+    </div>
+    <button class="btn primary wide" id="btnSendTaunt">发出嘲讽</button>
+  </div>
+</div>
+<div id="tauntStage" class="taunt-stage hidden"></div>
+
+<div id="shopMask" class="mask hidden">
+  <div class="shop card">
+    <div class="shop-sticky">
+      <div class="shop-head"><h2>道具商店</h2><div>余额 <b id="shopMoney">0</b> 分</div><button class="icon-btn" id="btnCloseShop">关闭</button></div>
+      <p class="shop-tip">按 Q 打开 / 关闭商店。道具在结算本题后按说明生效。</p>
+      <div class="shop-targets hidden" id="shopTargets"></div>
+    </div>
+    <div class="shop-grid" id="shopGrid"></div>
+  </div>
+</div>
+
+<!-- 肾上腺素：L20 题库选题 -->
+<div id="adrenMask" class="mask hidden">
+  <div class="adren card">
+    <div class="shop-head"><h2>肾上腺素 · 选择 L20 封神题</h2><div>目标：<b id="adrenTargetName">—</b></div><button class="icon-btn" id="btnCloseAdren">返回商店</button></div>
+    <p class="shop-tip">从 L20「封神」题库随机展示若干题，选一道锁定给目标，在其下一次回合作答。取消会 refund 费用。</p>
+    <div class="adren-list" id="adrenList"></div>
+  </div>
+</div>
+
+<!-- 科目开关 -->
+<div id="subjectMask" class="mask hidden">
+  <div class="subjects card">
+    <div class="shop-head"><h2>科目开关</h2><div id="subjectOnCount">0 / 27 开启</div><button class="icon-btn" id="btnCloseSubjectMask">关闭</button></div>
+    <div class="subject-toggles" id="subjectToggles"></div>
+    <div class="dev-btns subject-presets">
+      <button class="btn small" id="btnSubjectAll">全部开启</button>
+      <button class="btn small" id="btnSubjectOld">仅旧 4 科</button>
+      <button class="btn small" id="btnSubjectNew">仅新 23 类</button>
+    </div>
+  </div>
+</div>
+
+<!-- 更新日志 -->
+<div id="logMask" class="mask hidden">
+  <div class="changelog card">
+    <div class="shop-head"><h2>更新日志</h2><div>跃升计划</div><button class="icon-btn" id="btnCloseLog">关闭</button></div>
+    <div id="logBody" class="log-body"></div>
+  </div>
+</div>
+
+<!-- M 键：当前参数 -->
+<div id="paramMask" class="mask hidden">
+  <div class="param card">
+    <div class="shop-head"><h2>当前参数</h2><div>按 M 关闭</div><button class="icon-btn" id="btnCloseParam">关闭</button></div>
+    <p class="shop-tip">实时展示本局状态与全部设置，仅查看不可修改。</p>
+    <pre id="paramBody" class="param-body"></pre>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="bigq.js" charset="utf-8"></script>
+<script src="md.js" charset="utf-8"></script>
+<script src="policies.js" charset="utf-8"></script>
+<script>
+(function () {
+  'use strict';
+  var ST = window.__YS = { t0: Date.now(), bankReady: false, appLoaded: false, booted: false, retried: false };
+  var $ = function (id) { return document.getElementById(id); };
+  function fatal(msg) {
+    if (ST.booted) return;
+    ST.booted = true;
+    var intro = $('intro'); if (intro) intro.classList.add('hidden');
+    var app = $('app'); if (app) app.classList.add('hidden');
+    $('bootErrorMsg').textContent = msg || '题库加载失败。请检查网络后重新加载。';
+    $('bootError').classList.remove('hidden');
+  }
+  window.__YS.fatal = fatal;
+  function loadApp() {
+    if (ST.appLoaded) return;
+    ST.appLoaded = true;
+    var a = document.createElement('script');
+    a.src = 'app.js'; a.charset = 'utf-8';
+    a.onerror = function () { fatal('应用脚本加载失败，请重新加载页面。'); };
+    document.body.appendChild(a);
+  }
+  function loadBank(retry) {
+    var s = document.createElement('script');
+    s.src = 'questions.js' + (retry ? ('?r=' + Date.now()) : '');
+    s.charset = 'utf-8';
+    s.onload = function () { ST.bankReady = true; loadApp(); };
+    s.onerror = function () {
+      if (!retry) { loadBank(true); return; }
+      fatal('题库加载失败：网络中断或文件不完整。请重新加载页面再试。');
+    };
+    document.head.appendChild(s);
+  }
+  $('bootRetry').onclick = function () { location.reload(); };
+  document.addEventListener('click', function () {
+    if (ST.booted) return;
+    var intro = $('intro');
+    if (!intro || intro.classList.contains('hidden')) return;
+    var tip = $('introTip');
+    if (tip) tip.textContent = ST.bankReady ? '正在进入…' : '题库载入中，请稍候…';
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (ST.booted) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      var tip = $('introTip');
+      if (tip) tip.textContent = ST.bankReady ? '正在进入…' : '题库载入中，请稍候…';
+    }
+  });
+  setTimeout(function () {
+    if (!ST.booted) fatal('加载超时：题库较大，可能是网络较慢或设备内存不足。请重新加载。');
+  }, 12000);
+  loadBank(false);
+})();
+</script>
+</body>
+</html>
