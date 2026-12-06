@@ -16,7 +16,6 @@
     pol: '#c9605e', phys: '#4d78c2', chem: '#7a63b8', psych: '#c46f9a', rescue: '#d4574f',
     survive: '#63884c', oil: '#b66a3e', sketch: '#6f7b86', water: '#4c8fa8', music: '#8a6fc0', theory: '#a07c4c',
     cs: '#4f7fb8', love: '#d86f8a', sex: '#b46fb0', phil: '#8a7a4a' };
-  var SOLO_TOTAL = 20;
   var ALL_SUBJECTS = {};
   var OLD_SUBJECTS = ['数学', '语文', '英语', '常识'];
   BANK.meta.subjects.forEach(function (n) { ALL_SUBJECTS[n] = true; });
@@ -425,12 +424,21 @@
   }
   function drawFrom(p) {
     if (!p || !p.length) return null;
-    var q, tries = 0, tk;
-    do {
-      q = p[Math.floor(Math.random() * p.length)]; tries++;
-      tk = String(q.q).replace(/\s+/g, '');
-    } while ((G.used[q.i] || G.usedText[tk]) && tries < 60 && p.length > 1);
-    G.used[q.i] = 1; G.usedText[tk] = 1;
+    var avail = p.filter(function (q) {
+      var tk = String(q.q).replace(/\s+/g, '');
+      return !G.used[q.i] && !G.usedText[tk];
+    });
+    if (!avail.length) {
+      // 当前题池全部用过：只重置该池，继续循环，避免立刻重复
+      p.forEach(function (q) {
+        delete G.used[q.i];
+        delete G.usedText[String(q.q).replace(/\s+/g, '')];
+      });
+      avail = p;
+    }
+    var q = avail[Math.floor(Math.random() * avail.length)];
+    G.used[q.i] = 1;
+    G.usedText[String(q.q).replace(/\s+/g, '')] = 1;
     return q;
   }
   function pickQuestion() {
@@ -521,7 +529,6 @@
 
   /* ---------- 出题与计时 ---------- */
   function nextQuestion() {
-    if (G.mode === 'solo' && G.count >= SOLO_TOTAL) { finishGame(); return; }
     if (G.mode === 'battle' && G.round > S.battleRounds) { finishGame(); return; }
     if (G.mode === 'battle') {
       var p = G.players[G.turn];
@@ -596,7 +603,7 @@
     $('qText').innerHTML = mathHtml(q.q);
     $('qIndex').textContent = G.battle
       ? ('第 ' + G.round + ' / ' + S.battleRounds + ' 轮 · 第 ' + (G.turn + 1) + ' / ' + G.players.length + ' 位')
-      : ('第 ' + (G.count + 1) + ' / ' + SOLO_TOTAL + ' 题');
+      : ('第 ' + (G.count + 1) + ' 题');
 
     var opts = $('options'), blank = $('blankWrap'), subjectWrap = $('subjectWrap');
     opts.innerHTML = '';
@@ -730,7 +737,7 @@
     beep(ok ? 1180 : 260, ok ? .12 : .16);
     renderHud();
     // v3.1 人机作答填空题：展示人机填写的具体内容、对错与正确答案
-    if (p.bot && (q.t === 'blank' || q.t === 'subject')) {
+    if (p && p.bot && (q.t === 'blank' || q.t === 'subject')) {
       var botAnswer = val === null || val === undefined ? '' : String(val);
       if (q.t === 'subject') $('subjectInput').value = botAnswer;
       else $('blankInput').value = botAnswer;
@@ -802,7 +809,7 @@
     } else {
       var rate = G.count ? Math.round(G.correct / G.count * 100) : 0;
       $('soloStats').innerHTML =
-        row('已答题数', G.count + ' / ' + SOLO_TOTAL) + row('答对', G.correct) +
+        row('已答题数', G.count) + row('答对', G.correct) +
         row('正确率', rate + '%') + row('当前连对', G.streak) + row('最高连对', G.bestStreak) +
         row('累计得分', G.score);
     }
@@ -1375,7 +1382,8 @@
       '<b>开始游戏</b>：改为 2×2 四张大卡——单人 / 多人 / 人机 / 仅微积分。',
       '<b>大题</b>：数学压轴、英语阅读、语文阅读三选一，截图题面，无时间与难度限制。',
       '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（200 道分级题库、按作答自适应、20 题全英文全屏）。',
-      '<b>科目扩充</b>：新增计算机素养、恋爱、性教育、哲理四类共 423 道题，题库总量 33,010 道、31 类科目。'
+      '<b>科目扩充</b>：新增计算机素养、恋爱、性教育、哲理四类共 423 道题，题库总量 33,010 道、31 类科目。',
+      '<b>单人不限量</b>：单人挑战与仅微积分取消 20 题上限，可一直作答，直到返回主页。'
     ] },
     { v: '4.0', date: '2026-11-29', items: [
       '<b>标题</b>：统一为「跃升计划」；开场 logo 沿用 3.2 的描边书写与渐变填充动画。',
