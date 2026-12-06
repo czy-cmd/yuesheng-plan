@@ -608,3 +608,9 @@ body.iq-lock{overflow:hidden}
 .img-zoom-body{justify-content:flex-start}
 
 .img-zoom-bar{background:#0d161b}
+
+/* 顶栏右侧组：三个按钮永远居右 */
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.top-right .top-stats{margin-left:0}
+.top-right .top-actions{margin-left:0}
+.top-right .top-stats.hidden + .top-actions{margin-left:0}

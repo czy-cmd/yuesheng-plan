@@ -83,7 +83,7 @@
     mode: 'solo', players: [], turn: 0, round: 1, count: 0,
     score: 0, streak: 0, bestStreak: 0, correct: 0,
     current: null, used: {}, usedText: {}, locked: true, timeLimit: 30, timeLeft: 0, timer: null,
-    hidden: {}, fx: {}, battle: false, calcOnly: false
+    hidden: {}, fx: {}, battle: false, calcOnly: false, botThinking: false
   };
   var forcedNextDiff = -1;   // 开发者模式：强制下一题难度
 
@@ -461,7 +461,7 @@
 
   /* ---------- 游戏启动 ---------- */
   function resetCommon() {
-    G.calcOnly = false; G.bigqAgain = null;
+    G.calcOnly = false; G.bigqAgain = null; G.botThinking = false;
     G.used = {}; G.usedText = {}; G.count = 0; G.score = 0; G.streak = 0; G.bestStreak = 0;
     G.correct = 0; G.hidden = {}; G.fx = {}; clearType(); stopTimer();
     clearTimeout(G.botTimer); clearTaunt();
@@ -560,8 +560,10 @@
   }
   function scheduleBotAnswer() {
     clearTimeout(G.botTimer);
+    G.botThinking = true;
     var delay = 900 + Math.floor(Math.random() * 900);
     G.botTimer = setTimeout(function () {
+      G.botThinking = false;
       if (!G.battle || G.locked || !G.current || !$('screen-game').classList.contains('active')) return;
       var cur = G.players[G.turn];
       if (!cur.bot) return;
@@ -644,6 +646,7 @@
     return t;
   }
   function selectOption(i) {
+    if (G.botThinking) { toast('agent正在做答，请耐心等待'); return; }
     var all = $('options').children;
     for (var j = 0; j < all.length; j++) all[j].classList.toggle('selected', j === i);
     submitAnswer(i);
@@ -740,6 +743,7 @@
     }
   }
   function skipQuestion() {
+    if (G.botThinking) { toast('agent正在做答，请耐心等待'); return; }
     if (G.locked || !G.current) return;
     $('blankInput').value = ''; $('subjectInput').value = '';
     submitAnswer(null, true);
@@ -750,6 +754,12 @@
     $('subjectCount').textContent = this.value.length + ' 字';
   });
   $('btnSkip').onclick = skipQuestion;
+  $('questionCard').addEventListener('click', function (e) {
+    if (G.botThinking) {
+      e.preventDefault(); e.stopPropagation();
+      toast('agent正在做答，请耐心等待');
+    }
+  }, true);
 
   /* ---------- HUD / 排名 / 结算 ---------- */
   var ITEM_FLAGS = [
@@ -819,6 +829,7 @@
     }, 1500);
   }
   function finishGame() {
+    G.botThinking = false;
     clearType(); stopTimer(); clearTimeout(G.botTimer); clearTaunt();
     $('shopMask').classList.add('hidden'); $('tauntMask').classList.add('hidden');
     show('screen-result');
@@ -1363,7 +1374,7 @@
       '<b>状态栏</b>：只在答题页显示，退出即时隐藏；“仅微积分”不再带难度前缀。',
       '<b>开始游戏</b>：改为 2×2 四张大卡——单人 / 多人 / 人机 / 仅微积分。',
       '<b>大题</b>：数学压轴、英语阅读、语文阅读三选一，截图题面，无时间与难度限制。',
-      '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（20 题全英文全屏）。',
+      '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（200 道分级题库、按作答自适应、20 题全英文全屏）。',
       '<b>科目扩充</b>：新增计算机素养、恋爱、性教育、哲理四类共 423 道题，题库总量 33,010 道、31 类科目。'
     ] },
     { v: '4.0', date: '2026-11-29', items: [
@@ -1627,38 +1638,31 @@
   });
 
   /* ---------- IQ 测试 ---------- */
-  var IQ_QUESTIONS = [
-    { q: 'What number comes next? 2, 4, 8, 16, ___', o: ['24', '32', '30', '20'], a: 1 },
-    { q: 'What number comes next? 1, 1, 2, 3, 5, 8, ___', o: ['11', '12', '13', '15'], a: 2 },
-    { q: 'What number comes next? 3, 7, 15, 31, ___', o: ['47', '63', '62', '55'], a: 1 },
-    { q: 'What number comes next? 2, 6, 12, 20, 30, ___', o: ['36', '40', '42', '44'], a: 2 },
-    { q: 'HAND is to GLOVE as FOOT is to ___', o: ['Sock', 'Shoe', 'Leg', 'Toe'], a: 1 },
-    { q: 'All Bloops are Razzies. All Razzies are Lazzies. Therefore:', o: ['All Bloops are Lazzies', 'All Lazzies are Bloops', 'No Bloops are Lazzies', 'Some Lazzies are not Razzies'], a: 0 },
-    { q: 'Which one does not belong?', o: ['Triangle', 'Square', 'Circle', 'Rectangle'], a: 2 },
-    { q: 'Five machines make five widgets in five minutes. How long do 100 machines take to make 100 widgets?', o: ['5 minutes', '20 minutes', '100 minutes', '1 minute'], a: 0 },
-    { q: 'A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?', o: ['$0.10', '$0.05', '$0.01', '$0.15'], a: 1 },
-    { q: 'Lily is 3rd from the left and 5th from the right in a row. How many children are in the row?', o: ['7', '8', '9', '6'], a: 0 },
-    { q: 'Which letter comes next? A, C, F, J, ___', o: ['N', 'O', 'P', 'M'], a: 1 },
-    { q: 'What number comes next? 1, 4, 9, 16, 25, ___', o: ['30', '36', '49', '32'], a: 1 },
-    { q: 'If today is Wednesday, what day will it be in 100 days?', o: ['Thursday', 'Friday', 'Saturday', 'Sunday'], a: 1 },
-    { q: 'What number comes next? 12, 6, 3, 1.5, ___', o: ['0.75', '0.5', '1', '0.25'], a: 0 },
-    { q: 'Which word does not belong?', o: ['Apple', 'Banana', 'Carrot', 'Orange'], a: 2 },
-    { q: 'What is the angle between the clock hands at 3:15?', o: ['0 degrees', '7.5 degrees', '15 degrees', '30 degrees'], a: 1 },
-    { q: 'What number comes next? 8, 27, 64, 125, ___', o: ['216', '196', '225', '243'], a: 0 },
-    { q: "Mary's father has five daughters: Nana, Nene, Nini, Nono, and ___", o: ['Nunu', 'Mary', 'Nana', 'Noone'], a: 1 },
-    { q: 'A fair coin is flipped twice. What is the probability of two heads?', o: ['1/2', '1/3', '1/4', '3/4'], a: 2 },
-    { q: 'Which one is the odd one out? 2, 3, 5, 7, 9, 11', o: ['3', '5', '9', '11'], a: 2 }
-  ];
+  var IQ_QUESTIONS = window.IQ_QUESTIONS || [];
+  var IQ_TOTAL = 20;
   var IQ_HTML = '<div class="iq-sheet">' +
     '<div class="iq-head"><span>IQ TEST</span><b id="iqProgress">1 / 20</b></div>' +
     '<div class="iq-q" id="iqQuestion"></div>' +
     '<div class="iq-opts" id="iqOptions"></div>' +
     '<div class="iq-foot" id="iqFoot">Select an answer to continue.</div></div>';
-  var iq = { list: [], idx: 0, correct: 0, active: false, locked: false };
+  var iq = { current: null, answered: 0, correct: 0, active: false, locked: false, used: {}, level: 3 };
 
+  function iqPick() {
+    var pool = IQ_QUESTIONS.filter(function (q) { return !iq.used[q.q]; });
+    if (!pool.length) return null;
+    var target = Math.max(1, Math.min(5, iq.level));
+    var best = 99, cands = [];
+    pool.forEach(function (q) {
+      var dd = Math.abs(q.d - target);
+      if (dd < best) { best = dd; cands = [q]; }
+      else if (dd === best) cands.push(q);
+    });
+    return cands[Math.floor(Math.random() * cands.length)];
+  }
   function iqStart() {
-    iq.list = shuffle(IQ_QUESTIONS.slice());
-    iq.idx = 0; iq.correct = 0; iq.active = true; iq.locked = false;
+    if (!IQ_QUESTIONS.length) { toast('IQ 题库未加载，请刷新页面重试'); return; }
+    iq.current = null; iq.answered = 0; iq.correct = 0; iq.active = true; iq.locked = false;
+    iq.used = {}; iq.level = 3;
     $('iqStage').innerHTML = IQ_HTML;
     $('iqStage').classList.remove('hidden');
     document.body.classList.add('iq-lock');
@@ -1670,11 +1674,20 @@
       }
     } catch (e) {}
     try { history.pushState({ iq: 1 }, ''); } catch (e) {}
+    iqNext();
+  }
+  function iqNext() {
+    if (iq.answered >= IQ_TOTAL) { iqFinish(); return; }
+    var q = iqPick();
+    if (!q) { iqFinish(); return; }
+    iq.current = q;
+    iq.used[q.q] = 1;
     iqRender();
   }
   function iqRender() {
-    var item = iq.list[iq.idx];
-    $('iqProgress').textContent = 'Question ' + (iq.idx + 1) + ' / ' + iq.list.length;
+    var item = iq.current;
+    if (!item) { iqFinish(); return; }
+    $('iqProgress').textContent = 'Question ' + (iq.answered + 1) + ' / ' + IQ_TOTAL;
     $('iqQuestion').textContent = item.q;
     var box = $('iqOptions'); box.innerHTML = '';
     item.o.forEach(function (text, i) {
@@ -1686,11 +1699,13 @@
     $('iqFoot').textContent = 'Select one answer. You cannot go back.';
   }
   function iqAnswer(i) {
-    if (iq.locked) return;
+    if (iq.locked || !iq.current) return;
     iq.locked = true;
-    var item = iq.list[iq.idx];
+    var item = iq.current;
     var ok = i === item.a;
     if (ok) iq.correct++;
+    iq.level = ok ? Math.min(5, iq.level + 1) : Math.max(1, iq.level - 1);
+    iq.answered++;
     var opts = $('iqOptions').children;
     for (var k = 0; k < opts.length; k++) {
       opts[k].disabled = true;
@@ -1699,15 +1714,14 @@
     }
     $('iqFoot').textContent = ok ? 'Correct.' : ('Incorrect. The correct answer is ' + String.fromCharCode(65 + item.a) + '.');
     setTimeout(function () {
-      iq.idx++; iq.locked = false;
-      if (iq.idx >= iq.list.length) iqFinish();
-      else iqRender();
+      iq.locked = false;
+      iqNext();
     }, 650);
   }
   function iqFinish() {
     iq.active = false;
     document.body.classList.remove('iq-lock');
-    var n = iq.correct, total = iq.list.length, band, bandIq;
+    var n = iq.correct, total = IQ_TOTAL, band, bandIq;
     if (n >= 19) { band = 'GENIUS LEVEL'; bandIq = '145+'; }
     else if (n >= 17) { band = 'EXCEPTIONAL'; bandIq = '130-144'; }
     else if (n >= 14) { band = 'ABOVE AVERAGE'; bandIq = '115-129'; }
