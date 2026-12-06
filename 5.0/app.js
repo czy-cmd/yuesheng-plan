@@ -14,7 +14,8 @@
     gov: '#d69a3c', law: '#9b6fc4', py: '#3f7fbf', c: '#5b7fbf', cpp: '#6a62c2', java: '#d2694f',
     html: '#e07b3c', css: '#3f8fd2', js: '#d4b52c', bio: '#4ba55f', hist: '#a8794a', geo: '#3f9f9a',
     pol: '#c9605e', phys: '#4d78c2', chem: '#7a63b8', psych: '#c46f9a', rescue: '#d4574f',
-    survive: '#63884c', oil: '#b66a3e', sketch: '#6f7b86', water: '#4c8fa8', music: '#8a6fc0', theory: '#a07c4c' };
+    survive: '#63884c', oil: '#b66a3e', sketch: '#6f7b86', water: '#4c8fa8', music: '#8a6fc0', theory: '#a07c4c',
+    cs: '#4f7fb8', love: '#d86f8a', sex: '#b46fb0', phil: '#8a7a4a' };
   var SOLO_TOTAL = 20;
   var ALL_SUBJECTS = {};
   var OLD_SUBJECTS = ['数学', '语文', '英语', '常识'];
@@ -306,7 +307,7 @@
   };
   $('btnSubjectNew').onclick = function () {
     BANK.meta.subjects.forEach(function (n) { S.subjects[n] = OLD_SUBJECTS.indexOf(n) < 0; });
-    saveSettings(); poolCache = {}; renderSubjectToggles(); renderSettings(); toast('已切换为新 23 类');
+    saveSettings(); poolCache = {}; renderSubjectToggles(); renderSettings(); toast('已切换为新增科目');
   };
   function applyAnim() { document.body.classList.toggle('no-anim', !S.anim); }
   $('btnSettings').onclick = function () { renderSettings(); show('screen-settings'); };
@@ -1362,7 +1363,8 @@
       '<b>状态栏</b>：只在答题页显示，退出即时隐藏；“仅微积分”不再带难度前缀。',
       '<b>开始游戏</b>：改为 2×2 四张大卡——单人 / 多人 / 人机 / 仅微积分。',
       '<b>大题</b>：数学压轴、英语阅读、语文阅读三选一，截图题面，无时间与难度限制。',
-      '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（20 题全英文全屏）。'
+      '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（20 题全英文全屏）。',
+      '<b>科目扩充</b>：新增计算机素养、恋爱、性教育、哲理四类共 423 道题，题库总量 33,010 道、31 类科目。'
     ] },
     { v: '4.0', date: '2026-11-29', items: [
       '<b>标题</b>：统一为「跃升计划」；开场 logo 沿用 3.2 的描边书写与渐变填充动画。',
@@ -1549,6 +1551,7 @@
     var fb = $('bigqFeedback'); fb.className = 'feedback hidden'; fb.textContent = '';
     var img = $('bigqImg');
     img.onerror = function () { this.alt = '题图加载失败，请刷新页面重试'; };
+    img.onclick = function () { if (this.src) openZoom(this.src); };
     img.src = item.image; img.alt = item.alt || '题目';
     $('bigqQuestion').textContent = item.question || '';
     var box = $('bigqOpts'); box.innerHTML = '';
@@ -1594,6 +1597,34 @@
     $('resultSub').textContent = '答对 ' + bigq.score + ' / ' + total + ' 题 · 无时间与难度限制';
     $('resultRank').innerHTML = '';
   }
+
+  /* ---------- 题图放大 ---------- */
+  var zoomScale = 1;
+  function applyZoom() {
+    var im = $('imgZoomImg');
+    im.style.width = Math.round(zoomScale * 100) + '%';
+    $('zoomFit').title = Math.round(zoomScale * 100) + '%';
+  }
+  function openZoom(src) {
+    zoomScale = 1;
+    $('imgZoomImg').src = src;
+    $('imgZoom').classList.remove('hidden');
+    document.body.classList.add('iq-lock');
+    applyZoom();
+  }
+  function closeZoom() {
+    $('imgZoom').classList.add('hidden');
+    $('imgZoomImg').removeAttribute('src');
+    document.body.classList.remove('iq-lock');
+  }
+  $('zoomIn').onclick = function () { zoomScale = Math.min(3, zoomScale + 0.25); applyZoom(); };
+  $('zoomOut').onclick = function () { zoomScale = Math.max(0.5, zoomScale - 0.25); applyZoom(); };
+  $('zoomFit').onclick = function () { zoomScale = zoomScale === 1 ? 2 : 1; applyZoom(); };
+  $('zoomClose').onclick = closeZoom;
+  $('imgZoom').addEventListener('click', function (e) { if (e.target === this || e.target.id === 'imgZoomBody') closeZoom(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('imgZoom').classList.contains('hidden')) closeZoom();
+  });
 
   /* ---------- IQ 测试 ---------- */
   var IQ_QUESTIONS = [

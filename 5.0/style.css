@@ -586,3 +586,25 @@ body.iq-lock{overflow:hidden}
   .bigq-panel{padding:18px}
   .bigq-img-wrap{max-height:48vh}
 }
+
+/* 顶栏：4.0 位置（状态栏隐藏时按钮仍靠右） */
+.top-stats.hidden + .top-actions{margin-left:auto}
+
+/* 大题题图放大 */
+#bigqImg{cursor:zoom-in}
+.img-zoom{position:fixed;inset:0;z-index:1100;background:rgba(10,18,22,.94);display:flex;flex-direction:column}
+.img-zoom-bar{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:rgba(0,0,0,.35);color:#fff}
+.img-zoom-bar span{font-size:13px;letter-spacing:1px}
+.img-zoom-actions{display:flex;gap:8px}
+.img-zoom-actions .icon-btn{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22);color:#fff}
+.img-zoom-actions .icon-btn:hover{background:rgba(255,255,255,.22)}
+.img-zoom-body{flex:1;overflow:auto;padding:18px;display:flex;justify-content:center;align-items:flex-start}
+.img-zoom-body img{width:100%;height:auto;max-width:none;background:#fff;border-radius:8px;box-shadow:0 12px 44px rgba(0,0,0,.5);transition:width .15s ease}
+@media (max-width:760px){.img-zoom-bar{padding:10px 12px}.img-zoom-body{padding:8px}}
+
+.img-zoom-body img{flex:none}
+
+.img-zoom{background:rgba(8,14,18,.97)}
+.img-zoom-body{justify-content:flex-start}
+
+.img-zoom-bar{background:#0d161b}
