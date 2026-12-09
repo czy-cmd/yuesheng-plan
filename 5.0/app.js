@@ -1383,6 +1383,7 @@
       '<b>大题</b>：数学压轴、英语阅读、语文阅读三选一，截图题面，无时间与难度限制。',
       '<b>新四块</b>：URL（POST 抓取并下载 TXT）、关于、政策、IQ测试（200 道分级题库、按作答自适应、20 题全英文全屏）。',
       '<b>科目扩充</b>：新增计算机素养、恋爱、性教育、哲理四类共 423 道题，题库总量 33,010 道、31 类科目。',
+      '<b>题库分片</b>：首屏 10,000 题、后台每 1,000 题并行续载，全部载完停止；首屏更快，玩法不受影响。',
       '<b>单人不限量</b>：单人挑战与仅微积分取消 20 题上限，可一直作答，直到返回主页。'
     ] },
     { v: '4.0', date: '2026-11-29', items: [
@@ -1514,8 +1515,72 @@
 
   /* ---------- 5.0 主页与工具 ---------- */
   function comma(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-  $('heroMeta').textContent = comma(BANK.meta.total) + ' 道题目 · ' + BANK.meta.subjects.length +
-    ' 类科目 · L1~L' + DIF.length + ' 难度 · 单人 / 多人 / 人机 / 仅微积分';
+  var QB_MANIFEST = window.QB_MANIFEST || null;
+  BANK.loadedChunks = BANK.loadedChunks || {};
+  function updateHeroMeta() {
+    var total = BANK.meta.total;
+    var loaded = BANK.questions.length;
+    $('heroMeta').textContent = comma(total) + ' 道题目 · ' + BANK.meta.subjects.length +
+      ' 类科目 · L1~L' + DIF.length + ' 难度 · 单人 / 多人 / 人机 / 仅微积分' +
+      (loaded < total ? ' · 已载入 ' + comma(loaded) : '');
+  }
+  updateHeroMeta();
+
+  function appendBankChunk(id) {
+    var store = window.__QB_CHUNKS || {};
+    var arr = store[id];
+    if (!arr || !arr.length || BANK.loadedChunks[id]) return 0;
+    Array.prototype.push.apply(BANK.questions, arr);
+    BANK.loadedChunks[id] = 1;
+    delete store[id];
+    poolCache = {};
+    updateHeroMeta();
+    return arr.length;
+  }
+  function loadBankChunk(file, id, cb) {
+    var tried = false;
+    (function attempt() {
+      var s = document.createElement('script');
+      s.src = file + (tried ? ('?r=' + Date.now()) : '');
+      s.charset = 'utf-8';
+      s.onload = function () {
+        try { appendBankChunk(id); cb(true); }
+        catch (e) { cb(false); }
+      };
+      s.onerror = function () {
+        if (!tried) { tried = true; attempt(); return; }
+        cb(false);
+      };
+      document.head.appendChild(s);
+    })();
+  }
+  function startBackgroundBankLoad() {
+    if (!QB_MANIFEST || !QB_MANIFEST.files) return;
+    var files = QB_MANIFEST.files, ids = QB_MANIFEST.ids;
+    var first = QB_MANIFEST.firstChunks || 0;
+    if (first >= files.length) return;
+    var next = first, active = 0, limit = 3, done = 0;
+    function pump() {
+      while (active < limit && next < files.length) {
+        var k = next++; active++;
+        (function (file, id) {
+          loadBankChunk(file, id, function (ok) {
+            active--; done++;
+            if (!ok) console.warn('题库分片加载失败：' + file);
+            if (next >= files.length && active === 0) {
+              BANK.meta.loaded = BANK.questions.length;
+              updateHeroMeta();
+              console.log('题库已全部载入：' + BANK.questions.length + ' 题');
+              return;
+            }
+            pump();
+          });
+        })(files[k], ids[k]);
+      }
+    }
+    setTimeout(pump, 1500);
+  }
+  startBackgroundBankLoad();
 
   function shuffle(arr) {
     for (var i = arr.length - 1; i > 0; i--) {

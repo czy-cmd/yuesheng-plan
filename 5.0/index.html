@@ -418,7 +418,7 @@
 <script>
 (function () {
   'use strict';
-  var ST = window.__YS = { t0: Date.now(), bankReady: false, appLoaded: false, booted: false, retried: false };
+  var ST = window.__YS = { t0: Date.now(), bankReady: false, appLoaded: false, booted: false, failed: false, bankDone: 0, bankTotal: 10 };
   var $ = function (id) { return document.getElementById(id); };
   function fatal(msg) {
     if (ST.booted) return;
@@ -437,15 +437,71 @@
     a.onerror = function () { fatal('应用脚本加载失败，请重新加载页面。'); };
     document.body.appendChild(a);
   }
-  function loadBank(retry) {
+  function setTip(text) { var t = $('introTip'); if (t) t.textContent = text; }
+  function loadChunk(file, id, cb) {
+    var tried = false;
+    (function attempt() {
+      var s = document.createElement('script');
+      s.src = file + (tried ? ('?r=' + Date.now()) : '');
+      s.charset = 'utf-8';
+      s.onload = function () {
+        try {
+          var store = window.__QB_CHUNKS || {};
+          var arr = store[id];
+          if (arr && arr.length) {
+            window.QUESTION_BANK.loadedChunks = window.QUESTION_BANK.loadedChunks || {};
+            if (!window.QUESTION_BANK.loadedChunks[id]) {
+              Array.prototype.push.apply(window.QUESTION_BANK.questions, arr);
+              window.QUESTION_BANK.loadedChunks[id] = 1;
+            }
+            delete store[id];
+          }
+          cb(true);
+        } catch (e) { cb(false); }
+      };
+      s.onerror = function () {
+        if (!tried) { tried = true; attempt(); return; }
+        cb(false);
+      };
+      document.head.appendChild(s);
+    })();
+  }
+  function loadBank() {
     var s = document.createElement('script');
-    s.src = 'questions.js' + (retry ? ('?r=' + Date.now()) : '');
+    s.src = 'bank/meta.js';
     s.charset = 'utf-8';
-    s.onload = function () { ST.bankReady = true; loadApp(); };
-    s.onerror = function () {
-      if (!retry) { loadBank(true); return; }
-      fatal('题库加载失败：网络中断或文件不完整。请重新加载页面再试。');
+    s.onload = function () {
+      var M = window.QB_MANIFEST;
+      if (!M || !M.files || !M.files.length) { fatal('题库清单缺失或损坏。请重新加载页面。'); return; }
+      var firstFiles = M.files.slice(0, M.firstChunks);
+      var firstIds = M.ids.slice(0, M.firstChunks);
+      ST.bankTotal = firstFiles.length;
+      var idx = 0, active = 0, done = 0, limit = 4;
+      function pump() {
+        while (active < limit && idx < firstFiles.length) {
+          var k = idx++; active++;
+          (function (file, id) {
+            loadChunk(file, id, function (ok) {
+              active--;
+              done++;
+              ST.bankDone = done;
+              setTip('正在载入题库 ' + done + ' / ' + firstFiles.length + ' …');
+              if (!ok) { ST.failed = true; fatal('题库分片加载失败：' + file); return; }
+              if (ST.failed) return;
+              if (done >= firstFiles.length) {
+                ST.bankReady = true;
+                setTip('正在进入…');
+                loadApp();
+                return;
+              }
+              pump();
+            });
+          })(firstFiles[k], firstIds[k]);
+        }
+      }
+      pump();
     };
+    s.onerror = function () { fatal('题库清单加载失败，请重新加载页面。'); };
     document.head.appendChild(s);
   }
   $('bootRetry').onclick = function () { location.reload(); };
@@ -454,19 +510,19 @@
     var intro = $('intro');
     if (!intro || intro.classList.contains('hidden')) return;
     var tip = $('introTip');
-    if (tip) tip.textContent = ST.bankReady ? '正在进入…' : '题库载入中，请稍候…';
+    if (tip) tip.textContent = ST.bankReady ? '正在进入…' : ('题库载入中 ' + ST.bankDone + ' / ' + ST.bankTotal + ' …');
   }, true);
   document.addEventListener('keydown', function (e) {
     if (ST.booted) return;
     if (e.key === 'Enter' || e.key === ' ') {
       var tip = $('introTip');
-      if (tip) tip.textContent = ST.bankReady ? '正在进入…' : '题库载入中，请稍候…';
+      if (tip) tip.textContent = ST.bankReady ? '正在进入…' : ('题库载入中 ' + ST.bankDone + ' / ' + ST.bankTotal + ' …');
     }
   });
   setTimeout(function () {
-    if (!ST.booted) fatal('加载超时：题库较大，可能是网络较慢或设备内存不足。请重新加载。');
-  }, 12000);
-  loadBank(false);
+    if (!ST.booted) fatal('加载超时：题库分片较大，可能是网络较慢或设备内存不足。请重新加载。');
+  }, 25000);
+  loadBank();
 })();
 </script>
 </body>
